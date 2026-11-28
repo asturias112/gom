@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.5';
+const VERSION = '0.6';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -770,23 +770,88 @@ async function direccionEn(c) {
     return [[a.road, a.house_number].filter(Boolean).join(' '), a.hamlet || a.village || a.suburb || a.town || a.city, a.municipality || a.city || a.town].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
   } catch (e) { return ''; }
 }
+/* ---------- Catastro (datos no protegidos) ---------- */
+const USOS = { '1_residential': 'Residencial', '2_agriculture': 'Agrario', '3_industrial': 'Industrial', '4_1_office': 'Oficinas', '4_2_retail': 'Comercial', '4_3_publicServices': 'Servicios públicos' };
+const USOS_DNP = { V: 'Vivienda', A: 'Almacén / aparcamiento', I: 'Industrial', O: 'Oficinas', C: 'Comercial', K: 'Deportivo', T: 'Espectáculos', G: 'Ocio y hostelería', Y: 'Sanidad y beneficencia', E: 'Cultural', R: 'Religioso', M: 'Obras de urbanización', P: 'Edificio singular', B: 'Almacén agrario', J: 'Industrial agrario', Z: 'Agrario' };
+async function pedir(url, tipo) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(r.status); return tipo === 'xml' ? new DOMParser().parseFromString(await r.text(), 'text/xml') : await r.json(); }
+  finally { clearTimeout(t); }
+}
+function buscarClave(o, k, out) { out = out || []; if (o && typeof o === 'object') for (const [kk, v] of Object.entries(o)) { if (kk === k) out.push(v); buscarClave(v, k, out); } return out; }
+const tags = (doc, n) => [...doc.getElementsByTagNameNS('*', n)].map(e => e.textContent.trim()).filter(Boolean);
+async function catastroEn(c) {
+  const OVC = 'https://ovc.catastro.meh.es/';
+  let pc1 = '', pc2 = '', ldt = '';
+  try {
+    const js = await pedir(`${OVC}OVCServWeb/OVCWcfCallejero/COVCCoordenadas.svc/json/Consulta_RCCOOR?CoorX=${c[0]}&CoorY=${c[1]}&SRS=EPSG:4326`);
+    pc1 = buscarClave(js, 'pc1')[0] || ''; pc2 = buscarClave(js, 'pc2')[0] || ''; ldt = buscarClave(js, 'ldt')[0] || '';
+  } catch (e) {
+    const x = await pedir(`${OVC}ovcservweb/OVCSWLocalizacionRC/OVCCoordenadas.asmx/Consulta_RCCOOR?SRS=EPSG:4326&Coordenada_X=${c[0]}&Coordenada_Y=${c[1]}`, 'xml');
+    pc1 = tags(x, 'pc1')[0] || ''; pc2 = tags(x, 'pc2')[0] || ''; ldt = tags(x, 'ldt')[0] || '';
+  }
+  if (!pc1) return { sin: true };
+  const rc = pc1 + pc2, R = { rc, ldt, usos: [], anos: [], sobre: null, bajo: null, viviendas: null };
+  const [dnp, bu, bp] = await Promise.allSettled([
+    pedir(`${OVC}OVCServWeb/OVCWcfCallejero/COVCCallejero.svc/json/Consulta_DNPRC?RefCat=${rc}`),
+    pedir(`${OVC}INSPIRE/wfsBU.aspx?service=wfs&version=2&request=getfeature&STOREDQUERIE_ID=GetBuildingByParcel&refcat=${rc}&srsname=EPSG::25830`, 'xml'),
+    pedir(`${OVC}INSPIRE/wfsBU.aspx?service=wfs&version=2&request=getfeature&STOREDQUERIE_ID=GetBuildingPartByParcel&refcat=${rc}&srsname=EPSG::25830`, 'xml')
+  ]);
+  if (dnp.status === 'fulfilled') {
+    buscarClave(dnp.value, 'luso').forEach(u => R.usos.push(u));
+    buscarClave(dnp.value, 'ant').forEach(a => R.anos.push(String(a)));
+    buscarClave(dnp.value, 'lcd').forEach(u => R.usos.push(USOS_DNP[String(u).charAt(0)] || u));
+    const pts = buscarClave(dnp.value, 'pt').map(Number).filter(n => !isNaN(n));
+    if (pts.length) { R.sobre = Math.max(0, ...pts) + 1; const neg = pts.filter(n => n < 0); R.bajo = neg.length ? -Math.min(...neg) : 0; }
+  }
+  if (bu.status === 'fulfilled') {
+    tags(bu.value, 'currentUse').forEach(u => R.usos.push(USOS[u] || u));
+    tags(bu.value, 'beginning').forEach(a => R.anos.push(a.slice(0, 4)));
+    const viv = tags(bu.value, 'numberOfDwellings').map(Number); if (viv.length) R.viviendas = viv.reduce((a, b) => a + b, 0);
+  }
+  if (bp.status === 'fulfilled') {
+    const so = tags(bp.value, 'numberOfFloorsAboveGround').map(Number), ba = tags(bp.value, 'numberOfFloorsBelowGround').map(Number);
+    if (so.length) R.sobre = Math.max(...so); if (ba.length) R.bajo = Math.max(...ba);
+  }
+  R.usos = [...new Set(R.usos.filter(Boolean))]; R.anos = [...new Set(R.anos.filter(a => /^\d{4}$/.test(a)))].sort();
+  R.ficha = `https://www1.sedecatastro.gob.es/CYCBienInmueble/OVCListaBienes.aspx?rc1=${pc1}&rc2=${pc2}`;
+  R.plano = `https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx?refcat=${rc}`;
+  R.parcial = dnp.status !== 'fulfilled' && bu.status !== 'fulfilled' && bp.status !== 'fulfilled';
+  return R;
+}
+function textoCatastro(R) {
+  if (!R) return '';
+  if (R.sin) return 'Catastro: sin parcela en este punto';
+  const l = [`Catastro ${R.rc}`];
+  if (R.usos.length) l.push('Uso: ' + R.usos.slice(0, 3).join(', '));
+  if (R.anos.length) l.push('Año: ' + (R.anos.length > 1 ? R.anos[0] + '–' + R.anos[R.anos.length - 1] : R.anos[0]));
+  if (R.sobre != null || R.bajo != null) l.push(`Plantas: ${R.sobre ?? '?'} sobre rasante · ${R.bajo ?? 0} bajo rasante`);
+  if (R.viviendas) l.push(`Viviendas: ${R.viviendas}`);
+  if (R.parcial) l.push('(sin datos del edificio)');
+  return l.join(' · ');
+}
+
 let coordAct = 0;
 async function verCoordenadas(c) {
   const el = $('#coordpanel'), yo = ++coordAct;
   const vt = vientoTexto(c);
-  const pintar = dir => {
+  let dirAct = null, cat = undefined;
+  const pintar = () => {
+    const dir = dirAct;
     const lineas = [dir === null ? 'Buscando dirección…' : (dir || 'Sin dirección cercana'), `ETRS89 UTM 30N: ${fmtUTM(c)}`, `WGS84: ${c[1].toFixed(6)}, ${c[0].toFixed(6)}`];
     if (vt) lineas.push(vt);
+    lineas.push(cat === undefined ? 'Consultando Catastro…' : cat === null ? 'Catastro no responde desde la web' : textoCatastro(cat));
     el.innerHTML = `<span class="tit" style="white-space:normal;text-align:left">${lineas.map((l, i) => i ? esc(l) : `<b>${esc(l)}</b>`).join('<br>')}</span>
       <button class="btn pri" data-a="compartir">${ico('share')}Compartir</button><a class="btn" data-a="nav" href="${enlaceMaps(c)}" target="_blank" rel="noopener">${ico('map')}Google Maps</a>
-      <button class="btn" data-a="copiar">${ico('copy')}Copiar</button><button class="btn" data-a="cerrar">${ico('x')}</button>`;
-    el.dataset.txt = `📍 ${dir || 'Punto'}\nETRS89 UTM 30N: ${fmtUTM(c)}\nWGS84: ${c[1].toFixed(6)}, ${c[0].toFixed(6)}${vt ? '\n' + vt : ''}\n${enlaceMaps(c)}`;
+      <button class="btn" data-a="copiar">${ico('copy')}Copiar</button>${cat && cat.ficha ? `<a class="btn" href="${cat.ficha}" target="_blank" rel="noopener">${ico('tag')}Ficha Catastro</a><a class="btn" href="${cat.plano}" target="_blank" rel="noopener">${ico('map')}Plano</a>` : ''}<button class="btn" data-a="cerrar">${ico('x')}</button>`;
+    const tc = cat && !cat.sin ? textoCatastro(cat) : '';
+    el.dataset.txt = `📍 ${dir || 'Punto'}\nETRS89 UTM 30N: ${fmtUTM(c)}\nWGS84: ${c[1].toFixed(6)}, ${c[0].toFixed(6)}${vt ? '\n' + vt : ''}${tc ? '\n' + tc : ''}\n${enlaceMaps(c)}`;
   };
-  pintar(null); el.classList.remove('hidden');
+  pintar(); el.classList.remove('hidden');
   el.onclick = async e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const txt = el.dataset.txt;
-    if (b.dataset.a === 'nav') return;
+    if (b.dataset.a === 'nav' || b.tagName === 'A') return;
     if (b.dataset.a === 'compartir') {
       if (navigator.share) { try { await navigator.share({ text: txt }); } catch (err) { /* cancelado */ } return; }
       b.dataset.a = 'copiar';
@@ -794,8 +859,9 @@ async function verCoordenadas(c) {
     if (b.dataset.a === 'copiar') { try { await navigator.clipboard.writeText(txt); toast('Ubicación copiada'); } catch (err) { toast('No se pudo copiar'); } return; }
     el.classList.add('hidden');
   };
-  const dir = await direccionEn(c);
-  if (yo === coordAct && !el.classList.contains('hidden')) pintar(dir);
+  const vivo = () => yo === coordAct && !el.classList.contains('hidden');
+  direccionEn(c).then(d => { dirAct = d; if (vivo()) pintar(); });
+  catastroEn(c).then(r => { cat = r; }, () => { cat = null; }).then(() => { if (vivo()) pintar(); });
 }
 
 /* ---------- ubicación, 3D ---------- */
@@ -1134,7 +1200,7 @@ async function hacerPNG(o) {
   // pie
   const ctr = map.getCenter().toArray();
   const usados = [...new Set(S.plan.features.filter(f => f.cat).map(f => f.cat))].map(k2 => CAT[k2] ? CAT[k2].largo + (CAT[k2].provisional ? ' (provisional)' : '') : k2);
-  const pie = [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, conViento ? `viento modelo ${V.datos.dia} ${V.datos.hora} · Open-Meteo` : '', `Pizarra táctica SEPA`].filter(Boolean).join('  ·  ');
+  const pie = [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, conViento ? `viento ${V.datos.dia} ${V.datos.hora} (${V.datos.modelo.split(' (')[0]}, Open-Meteo)` : '', `Pizarra táctica SEPA`].filter(Boolean).join('  ·  ');
   const ph = 24 * k;
   x.fillStyle = 'rgba(10,14,20,.9)'; x.fillRect(0, H - ph, W, ph);
   x.font = F(500, 11.5); x.fillStyle = '#cfd8e3'; x.textBaseline = 'middle'; x.fillText(pie, pad, H - ph / 2, W - pad * 2);
@@ -1194,21 +1260,45 @@ function vientoLienzo() {
   $('#map').appendChild(c); V.cv = c; V.ctx = c.getContext('2d'); vientoTam();
   window.addEventListener('resize', vientoTam);
 }
+const MODELOS = [
+  ['best_match', 'Automático (máxima resolución)'],
+  ['meteofrance_seamless', 'Météo-France AROME / ARPEGE'],
+  ['icon_seamless', 'DWD ICON'],
+  ['ecmwf_ifs025', 'ECMWF IFS']
+];
+V.modelo = LS.get('modeloViento', 'best_match'); V.idx = 0; V.serie = null; V.play = 0;
 async function vientoCargar() {
   const b = map.getBounds(), w = b.getWest(), e = b.getEast(), so = b.getSouth(), n = b.getNorth();
   const mx = (e - w) * 0.2, my = (n - so) * 0.2, bb = [w - mx, so - my, e + mx, n + my];
   const nx = 14, ny = 10, lats = [], lons = [];
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { lons.push((bb[0] + (bb[2] - bb[0]) * i / (nx - 1)).toFixed(4)); lats.push((bb[1] + (bb[3] - bb[1]) * j / (ny - 1)).toFixed(4)); }
   V.ult = Date.now();
-  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&timezone=Europe%2FMadrid`);
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&forecast_hours=48&wind_speed_unit=kmh&timezone=Europe%2FMadrid&models=${V.modelo}`);
   if (!r.ok) throw new Error(r.status);
   let js = await r.json(); if (!Array.isArray(js)) js = [js];
-  const u = [], v = [], g = [];
-  js.forEach(o => { const c = o.current || {}, sp = +c.wind_speed_10m || 0, d = rad(+c.wind_direction_10m || 0); u.push(-sp * Math.sin(d)); v.push(-sp * Math.cos(d)); g.push(+c.wind_gusts_10m || 0); });
-  if (u.length !== nx * ny) throw new Error('rejilla incompleta');
-  const t = String((js[0].current || {}).time || '');
-  V.datos = { bb, nx, ny, u, v, g, hora: t.slice(11, 16), dia: t.slice(8, 10) + '/' + t.slice(5, 7) };
-  vientoInfo();
+  if (js.length !== nx * ny || !js[0].hourly) throw new Error('rejilla incompleta');
+  const tiempos = js[0].hourly.time, horas = [];
+  for (let h = 0; h < tiempos.length; h++) {
+    const u = [], v = [], g = []; let validos = 0;
+    js.forEach(o => {
+      const H = o.hourly, sp = H.wind_speed_10m[h], d = H.wind_direction_10m[h];
+      if (sp != null && d != null) validos++;
+      u.push(-(sp || 0) * Math.sin(rad(d || 0))); v.push(-(sp || 0) * Math.cos(rad(d || 0))); g.push(H.wind_gusts_10m ? H.wind_gusts_10m[h] || 0 : 0);
+    });
+    if (validos > nx * ny / 2) horas.push({ t: tiempos[h], u, v, g });
+  }
+  if (!horas.length) throw new Error('sin datos para esta zona');
+  const tAnt = V.serie && V.serie.horas[V.idx] && V.serie.horas[V.idx].t;
+  V.serie = { bb, nx, ny, horas };
+  const k = tAnt ? horas.findIndex(h => h.t === tAnt) : 0;
+  ponerHora(k >= 0 ? k : 0);
+}
+function ponerHora(i) {
+  const S2 = V.serie; if (!S2) return;
+  V.idx = Math.max(0, Math.min(S2.horas.length - 1, i));
+  const h = S2.horas[V.idx], t = String(h.t);
+  V.datos = { bb: S2.bb, nx: S2.nx, ny: S2.ny, u: h.u, v: h.v, g: h.g, hora: t.slice(11, 16), dia: t.slice(8, 10) + '/' + t.slice(5, 7), modelo: (MODELOS.find(m => m[0] === V.modelo) || MODELOS[0])[1] };
+  V.limpiar = true; vientoInfo();
 }
 function vientoEn(lng, lat) {
   const d = V.datos; if (!d) return null;
@@ -1219,7 +1309,7 @@ function vientoEn(lng, lat) {
   const u = at(d.u), v = at(d.v);
   return { u, v, g: at(d.g), sp: Math.hypot(u, v), de: (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360 };
 }
-const vientoTexto = c => { const w = V.on && vientoEn(c[0], c[1]); return w ? `Viento ${Math.round(w.sp)} km/h del ${cardinal(w.de)} (rachas ${Math.round(w.g)})` : ''; };
+const vientoTexto = c => { const w = V.on && vientoEn(c[0], c[1]); return w ? `Viento ${Math.round(w.sp)} km/h del ${cardinal(w.de)} (rachas ${Math.round(w.g)}) · ${V.datos.dia} ${V.datos.hora}` : ''; };
 function nuevaParticula(p) { p = p || {}; p.x = Math.random() * V.cv.width; p.y = Math.random() * V.cv.height; p.edad = Math.floor(Math.random() * 90); return p; }
 function vientoFrame() {
   if (!V.on) return;
@@ -1253,12 +1343,37 @@ function vientoFrame() {
 }
 function vientoInfo() {
   let el = $('#vientoInfo');
-  if (!el) { el = document.createElement('div'); el.id = 'vientoInfo'; document.body.appendChild(el); }
-  if (!V.on) { el.classList.add('hidden'); return; }
-  el.classList.remove('hidden');
-  const esc2 = COLV.slice(0, 5).map((cv, i) => `<span style="background:${cv[1]}"></span>`).join('');
-  el.innerHTML = V.datos ? `<b>Viento a 10 m · modelo ${esc(V.datos.dia)} ${esc(V.datos.hora)}</b><div class="esc">${esc2}<span style="background:${COLV[5][1]}"></span></div><small>0 · 10 · 20 · 30 · 45 · 60+ km/h · Open-Meteo (CC BY 4.0) · orientativo</small>` : '<b>Cargando viento…</b>';
+  if (!el) {
+    el = document.createElement('div'); el.id = 'vientoInfo'; document.body.appendChild(el);
+    el.innerHTML = `<b id="vTit">Viento a 10 m</b>
+      <select id="vMod" aria-label="Modelo">${MODELOS.map(m => `<option value="${m[0]}">${esc(m[1])}</option>`).join('')}</select>
+      <div class="vrow"><button id="vPlay" type="button" aria-label="Reproducir">▶</button><input id="vHora" type="range" min="0" max="0" value="0" aria-label="Hora"><span id="vLab"></span></div>
+      <div class="esc">${COLV.map(cv => `<span style="background:${cv[1]}"></span>`).join('')}</div>
+      <small>0 · 10 · 20 · 30 · 45 · 60+ km/h · Open-Meteo (CC BY 4.0) · orientativo</small>`;
+    el.querySelector('#vMod').onchange = async ev => {
+      const prev = V.modelo; V.modelo = ev.target.value; LS.set('modeloViento', V.modelo);
+      $('#vTit').textContent = 'Cargando…';
+      try { await vientoCargar(); }
+      catch (e) { toast('Ese modelo no da datos aquí; vuelvo al automático'); V.modelo = prev === ev.target.value ? 'best_match' : prev; ev.target.value = V.modelo; vientoCargar().catch(() => {}); }
+    };
+    el.querySelector('#vHora').oninput = ev => { pararPlay(); ponerHora(+ev.target.value); };
+    el.querySelector('#vPlay').onclick = () => {
+      if (V.play) return pararPlay();
+      $('#vPlay').textContent = '⏸';
+      V.play = setInterval(() => { if (!V.serie) return; ponerHora(V.idx + 1 >= V.serie.horas.length ? 0 : V.idx + 1); }, 1300);
+    };
+  }
+  el.classList.toggle('hidden', !V.on);
+  if (!V.on) return pararPlay();
+  el.querySelector('#vMod').value = V.modelo;
+  const d = V.datos, sl = el.querySelector('#vHora');
+  if (!d || !V.serie) { $('#vTit').textContent = 'Cargando viento…'; return; }
+  const dif = Math.round((new Date(V.serie.horas[V.idx].t) - new Date(V.serie.horas[0].t)) / 3600000);
+  $('#vTit').textContent = `Viento a 10 m · ${d.dia} ${d.hora}`;
+  sl.max = V.serie.horas.length - 1; sl.value = V.idx;
+  $('#vLab').textContent = dif ? `+${dif} h` : 'ahora';
 }
+function pararPlay() { clearInterval(V.play); V.play = 0; const b = $('#vPlay'); if (b) b.textContent = '▶'; }
 async function ponerViento(on) {
   V.on = on;
   clearInterval(V.reloj); cancelAnimationFrame(V.raf);

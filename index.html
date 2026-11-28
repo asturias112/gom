@@ -63,6 +63,7 @@ body.lapiz #right{display:flex}
 .float .btn{text-decoration:none;flex-direction:row;font-size:13px;color:var(--ink);gap:6px;padding:4px 10px;background:var(--panel2);border:1px solid var(--line)}
 .float .btn.pri{background:var(--red);border-color:var(--red)}
 .float .btn.on{background:var(--act);border-color:var(--act2)}
+#coordpanel .tit{font-weight:500;font-size:14px;line-height:1.45}
 #coordpanel{top:76px;bottom:auto;max-width:min(760px,calc(100% - 180px))}
 .hidden{display:none!important}
 /* popover */
@@ -95,7 +96,9 @@ body.lapiz #right{display:flex}
 .lista .fila small{color:var(--mute)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .nota{font-size:12px;color:var(--mute);margin:0}
-#vientoInfo{position:absolute;left:80px;bottom:120px;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;max-width:300px}
+#vientoInfo{position:absolute;left:80px;bottom:120px;width:300px;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;max-width:300px}
+#vientoInfo select{width:100%;margin:5px 0;font:inherit;font-size:13px;color:var(--ink);background:#0f1822;border:1px solid var(--line);border-radius:8px;padding:6px}
+#vientoInfo .vrow{display:flex;align-items:center;gap:8px}#vientoInfo .vrow input{flex:1;accent-color:var(--act2);height:32px}#vientoInfo .vrow button{width:40px;height:36px;border-radius:8px;border:1px solid var(--line);background:#1f2b39;cursor:pointer}#vientoInfo .vrow span{min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
 #vientoInfo .esc{display:flex;height:8px;margin:5px 0 3px;border-radius:4px;overflow:hidden}#vientoInfo .esc span{flex:1}#vientoInfo small{color:var(--mute);font-size:11px}
 #toast{position:absolute;left:50%;top:80px;transform:translateX(-50%);z-index:40;background:#1f2b39;border:1px solid var(--act2);border-radius:10px;padding:10px 16px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:80%;text-align:center}
 #toast.ver{opacity:1}
