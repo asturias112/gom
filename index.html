@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0c1117">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Pizarra táctica SEPA</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<style>
+/* VOICE: herramienta de mando, sobria y legible con guantes y a pleno sol
+   IDEA: la pizarra de mando del PMA sobre ortofoto
+   PICTURE: el mapa a pantalla completa; las barras flotan encima
+   COLOUR and TYPE: fondo pizarra nocturno, azul SEPA para lo activo, rojo 112 para la acción principal; system-ui
+   LAYOUT: tablet en horizontal: símbolos arriba, modos a la izquierda, dibujo a la derecha, herramientas abajo */
+:root{--bg:#0c1117;--panel:rgba(13,19,27,.93);--panel2:#16202c;--line:#273444;--ink:#e8eef4;--mute:#93a4b6;--act:#3d6ea3;--act2:#5b8cc4;--red:#d7262b;--ok:#2e7d32}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit;touch-action:manipulation}
+#map{position:absolute;inset:0}
+.bar{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.45);z-index:5}
+.btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:48px;min-height:48px;padding:4px 6px;border:0;border-radius:10px;background:transparent;cursor:pointer;font-size:11px;color:var(--mute)}
+.btn svg{width:24px;height:24px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn:active{background:#223041}
+.btn.on{background:var(--act);color:#fff}.btn.on svg{stroke:#fff}
+.btn.pri{background:var(--red);color:#fff}.btn.pri svg{stroke:#fff}
+.btn:focus-visible,.chip:focus-visible,.sym:focus-visible{outline:2px solid #9cc7ff;outline-offset:1px}
+.sep{height:1px;background:var(--line);margin:4px 6px}
+/* barra superior */
+#top{top:8px;left:8px;right:8px;height:60px;display:flex;align-items:center;gap:8px;padding:6px}
+#planChip{flex:none;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;max-width:180px;height:48px;padding:4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer;text-align:left}
+#planChip b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:156px}
+#planChip small{color:var(--mute);font-size:11px;white-space:nowrap}
+#cats{flex:none;display:flex;gap:4px}
+.chip{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;background:transparent;cursor:pointer;font-size:13px;color:var(--mute);white-space:nowrap}
+.chip.on{background:var(--panel2);color:var(--ink);border-color:var(--act2)}
+#syms{flex:1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:2px}
+#syms::-webkit-scrollbar{display:none}
+.sym{flex:none;width:52px;height:48px;border:1px solid transparent;border-radius:10px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.sym img{width:40px;height:40px}
+.sym.on{background:var(--act);border-color:#9cc7ff}
+#topFold{flex:none}
+#top.fold{right:auto}
+#top.fold #cats,#top.fold #syms{display:none}
+#top.fold #topFold svg{transform:rotate(180deg)}
+/* laterales */
+#left{left:8px;top:76px;width:64px;display:flex;flex-direction:column;padding:6px;gap:4px}
+#catBtn{font-weight:700;font-size:13px;color:var(--ink);background:var(--panel2);border:1px solid var(--line)}
+#catBtn small{font-weight:400;font-size:9px;color:#ffb74d}
+#right{right:8px;top:76px;width:64px;display:none;flex-direction:column;padding:6px;gap:4px}
+body.lapiz #right{display:flex}
+.swatch{width:26px;height:26px;border-radius:50%;border:2px solid #fff}
+.grosor{width:28px;border-radius:4px;background:var(--ink)}
+/* barra inferior */
+#bottom{bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:6px;max-width:calc(100% - 16px);overflow-x:auto}
+#bottom .btn{min-width:64px}
+/* paneles flotantes */
+.float{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;z-index:6;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:calc(100% - 180px);flex-wrap:wrap;justify-content:center}
+.float .tit{font-weight:700;padding:0 6px;white-space:nowrap}
+.float .dato{font-size:20px;font-weight:700;padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.float .btn{flex-direction:row;font-size:13px;color:var(--ink);gap:6px;padding:4px 10px;background:var(--panel2);border:1px solid var(--line)}
+.float .btn.pri{background:var(--red);border-color:var(--red)}
+.float .btn.on{background:var(--act);border-color:var(--act2)}
+#coordpanel{top:76px;bottom:auto}
+.hidden{display:none!important}
+/* popover */
+#pop{position:absolute;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:4px;min-width:180px}
+#pop .it{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;border:0;border-radius:8px;background:transparent;text-align:left;cursor:pointer}
+#pop .it.on{background:var(--act)}
+#pop .row{display:flex;gap:6px;flex-wrap:wrap;padding:4px}
+#pop .row button{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);cursor:pointer}
+#pop .row button.on{border-color:#fff;box-shadow:0 0 0 2px var(--act2)}
+/* modal */
+#modal{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.dlg{background:var(--panel2);border:1px solid var(--line);border-radius:16px;width:min(560px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.dlg h2{margin:0;padding:16px 18px 6px;font-size:19px}
+.dlg .body{padding:8px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.dlg .acts{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px 16px;flex-wrap:wrap}
+.dlg .acts button,.dlg .b2{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:#1f2b39;cursor:pointer}
+.dlg .acts .pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.dlg label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.dlg label.chk{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:15px}
+.dlg input[type=text],.dlg input[type=number],.dlg input[type=datetime-local],.dlg input[type=url],.dlg textarea,.dlg select{font:inherit;font-size:16px;color:var(--ink);background:#0f1822;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+.dlg input[type=checkbox],.dlg input[type=radio]{width:22px;height:22px;accent-color:var(--act2)}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw label{flex-direction:row}
+.sw input{position:absolute;opacity:0;width:0;height:0}
+.sw span{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);display:block;cursor:pointer}
+.sw input:checked+span{border-color:#fff;box-shadow:0 0 0 3px var(--act2)}
+.lista{display:flex;flex-direction:column;gap:6px}
+.lista .fila{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#0f1822}
+.lista .fila .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lista .fila small{color:var(--mute)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.nota{font-size:12px;color:var(--mute);margin:0}
+#toast{position:absolute;left:50%;top:80px;transform:translateX(-50%);z-index:40;background:#1f2b39;border:1px solid var(--act2);border-radius:10px;padding:10px 16px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:80%;text-align:center}
+#toast.ver{opacity:1}
+.maplibregl-ctrl-bottom-left{bottom:84px;left:80px}
+.maplibregl-ctrl-bottom-right{bottom:84px;right:80px}
+.maplibregl-ctrl-top-right{top:76px;right:80px}
+.maplibregl-ctrl-scale{background:rgba(13,19,27,.75);color:#fff;border-color:#fff}
+.maplibregl-ctrl-attrib{background:rgba(13,19,27,.7)!important;color:#aab}
+.maplibregl-ctrl-attrib a{color:#cde}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+@media (max-width:760px){#planChip{max-width:120px}#cats .chip{padding:0 8px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header id="top" class="bar">
+  <button id="planChip" title="Datos del plano y planos guardados"><b id="planTit">Plano táctico</b><small id="planSit">Situación 1</small></button>
+  <div id="cats"></div>
+  <div id="syms"></div>
+  <button id="topFold" class="btn" title="Plegar barra de símbolos" data-i="up"></button>
+</header>
+
+<nav id="left" class="bar">
+  <button id="catBtn" class="btn" title="Catálogo de símbolos"></button>
+  <div class="sep"></div>
+  <button id="bMano" class="btn on" data-i="hand">Mano</button>
+  <button id="bLapiz" class="btn" data-i="pencil">Lápiz</button>
+  <div class="sep"></div>
+  <button id="bUndo" class="btn" data-i="undo">Deshacer</button>
+  <button id="bRedo" class="btn" data-i="redo">Rehacer</button>
+</nav>
+
+<nav id="right" class="bar">
+  <button class="btn" data-h="free" data-i="marker">Rotul.</button>
+  <button class="btn" data-h="seg" data-i="line">Línea</button>
+  <button class="btn" data-h="pol" data-i="poly">Sector</button>
+  <button class="btn" data-h="txt" data-i="text">Texto</button>
+  <div class="sep"></div>
+  <button id="bColor" class="btn" title="Color"><span class="swatch"></span>Color</button>
+  <button id="bGrosor" class="btn" title="Grosor"><span class="grosor"></span>Grosor</button>
+  <button id="bFlecha" class="btn" data-i="arrow">Flecha</button>
+</nav>
+
+<footer id="bottom" class="bar">
+  <button id="bBuscar" class="btn" data-i="search">Buscar</button>
+  <button id="b3d" class="btn" data-i="cube">3D</button>
+  <button id="bMedir" class="btn" data-i="ruler">Medir</button>
+  <button id="bGps" class="btn" data-i="gps">Ubicación</button>
+  <button id="bCapas" class="btn" data-i="layers">Capas</button>
+  <button id="bBase" class="btn" data-i="map">Mapa base</button>
+  <button id="bShare" class="btn pri" data-i="share">Compartir</button>
+</footer>
+
+<div id="selpanel" class="float hidden"></div>
+<div id="drawpanel" class="float hidden"></div>
+<div id="measpanel" class="float hidden"></div>
+<div id="coordpanel" class="float hidden"></div>
+<div id="pop" class="hidden"></div>
+<div id="modal" class="hidden"></div>
+<div id="toast" role="status"></div>
+
+<script src="lib/maplibre-gl.js"></script>
+<script src="catalogos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

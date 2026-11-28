@@ -1,0 +1,1047 @@
+/* Pizarra táctica SEPA · v0.1 (prototipo)
+   Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
+(() => {
+'use strict';
+const VERSION = '0.1';
+const $ = s => document.querySelector(s);
+const CAT = window.CATALOGOS;
+const DPR = 2;
+const PALETA = ['#e8380d', '#ff9800', '#fdd835', '#8bc34a', '#2196f3', '#9c27b0', '#ffffff', '#111111'];
+const GROSORES = [3, 5, 8, 12];
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('No se pudo guardar en el dispositivo'); } }
+};
+const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-5);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------- iconos de la interfaz ---------- */
+const ICO = {
+  hand: '<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/>',
+  pencil: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  undo: '<path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  redo: '<path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+  map: '<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3Z"/><path d="M9 3v15M15 6v15"/>',
+  share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/>',
+  gps: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  ruler: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/>',
+  cube: '<path d="M21 16V8l-9-5-9 5v8l9 5 9-5Z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  marker: '<path d="M3 21c3 0 4-1 5-3s2-4 5-4"/><path d="m14 4 6 6-8 8-6-6Z"/>',
+  line: '<path d="M4 19 10 9l5 6 5-10"/><circle cx="4" cy="19" r="1.5"/><circle cx="10" cy="9" r="1.5"/><circle cx="15" cy="15" r="1.5"/><circle cx="20" cy="5" r="1.5"/>',
+  poly: '<path d="M12 3 21 9l-3.5 11h-11L3 9Z"/>',
+  text: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+  arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  up: '<path d="m18 15-6-6-6 6"/>',
+  rotl: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  rotr: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="8" cy="8" r="1.5"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'
+};
+const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[n] || ''}</svg>`;
+document.querySelectorAll('[data-i]').forEach(b => b.insertAdjacentHTML('afterbegin', ico(b.dataset.i)));
+
+/* ---------- geodesia ---------- */
+const rad = d => d * Math.PI / 180;
+const RT = 6371008.8;
+function dist(a, b) {
+  const dp = rad(b[1] - a[1]), dl = rad(b[0] - a[0]);
+  const h = Math.sin(dp / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dl / 2) ** 2;
+  return 2 * RT * Math.asin(Math.sqrt(h));
+}
+const largo = cs => { let s = 0; for (let i = 1; i < cs.length; i++) s += dist(cs[i - 1], cs[i]); return s; };
+function area(cs) {
+  if (cs.length < 3) return 0;
+  let s = 0;
+  for (let i = 0; i < cs.length; i++) {
+    const p1 = cs[i], p2 = cs[(i + 1) % cs.length];
+    s += rad(p2[0] - p1[0]) * (2 + Math.sin(rad(p1[1])) + Math.sin(rad(p2[1])));
+  }
+  return Math.abs(s * 6378137 * 6378137 / 2);
+}
+function rumbo(a, b) {
+  const p1 = rad(a[1]), p2 = rad(b[1]), dl = rad(b[0] - a[0]);
+  const y = Math.sin(dl) * Math.cos(p2), x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+const centro = cs => { let x = 0, y = 0; cs.forEach(c => { x += c[0]; y += c[1]; }); return [x / cs.length, y / cs.length]; };
+const nf = (v, d) => v.toLocaleString('es-ES', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const fmtD = m => m < 1000 ? `${Math.round(m)} m` : `${nf(m / 1000, 2)} km`;
+const fmtA = m2 => m2 < 10000 ? `${nf(Math.round(m2), 0)} m²` : `${nf(m2 / 1e4, 2)} ha`;
+
+/* UTM huso 30, ETRS89 (GRS80) */
+const UTM = (() => {
+  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), ep2 = e2 / (1 - e2), k0 = 0.9996, l0 = rad(-3);
+  const e4 = e2 * e2, e6 = e4 * e2;
+  const M = p => a * ((1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * p - (3 * e2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.sin(2 * p)
+    + (15 * e4 / 256 + 45 * e6 / 1024) * Math.sin(4 * p) - (35 * e6 / 3072) * Math.sin(6 * p));
+  function fwd(lon, lat) {
+    const p = rad(lat), s = Math.sin(p), c = Math.cos(p), t = Math.tan(p);
+    const N = a / Math.sqrt(1 - e2 * s * s), T = t * t, C = ep2 * c * c, A = c * (rad(lon) - l0);
+    const x = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+    const y = k0 * (M(p) + N * t * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720));
+    return [x, y];
+  }
+  function inv(x, y) {
+    const mu = (y / k0) / (a * (1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256));
+    const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+    const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu)
+      + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+    const s = Math.sin(p1), c = Math.cos(p1), t = Math.tan(p1);
+    const N1 = a / Math.sqrt(1 - e2 * s * s), T1 = t * t, C1 = ep2 * c * c, R1 = a * (1 - e2) / Math.pow(1 - e2 * s * s, 1.5), D = (x - 500000) / (N1 * k0);
+    const lat = p1 - (N1 * t / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24
+      + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720);
+    const lon = l0 + (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c;
+    return [lon * 180 / Math.PI, lat * 180 / Math.PI];
+  }
+  return { fwd, inv };
+})();
+const fmtUTM = c => { const u = UTM.fwd(c[0], c[1]); return `X ${Math.round(u[0])} · Y ${Math.round(u[1])}`; };
+
+/* ---------- estado y planos ---------- */
+const S = {
+  catalogo: LS.get('catalogo', 'gom'), categoria: 0, simbolo: null,
+  modo: 'mano', herr: null, color: '#e8380d', grosor: 5, flecha: false,
+  plan: null, sel: null, dibujo: null, medida: null,
+  watch: null, gps: null, tresD: false,
+  base: LS.get('base', 'hibrido'), rejilla: false, wms: LS.get('wms', []),
+  hist: [], redo: []
+};
+if (!CAT[S.catalogo]) S.catalogo = 'gom';
+
+function planNuevo(extra) {
+  return Object.assign({ id: uid(), titulo: 'Plano táctico', lugar: '', autor: '', sitac: 1, creado: Date.now(), features: [], vista: null }, extra || {});
+}
+function planes() { return LS.get('planes', {}); }
+let tGuardar = null;
+function guardar() {
+  clearTimeout(tGuardar);
+  tGuardar = setTimeout(() => {
+    if (!S.plan) return;
+    if (map) S.plan.vista = { c: map.getCenter().toArray(), z: map.getZoom(), b: map.getBearing(), p: map.getPitch() };
+    S.plan.mod = Date.now();
+    const p = planes(); p[S.plan.id] = S.plan; LS.set('planes', p); LS.set('actual', S.plan.id);
+  }, 300);
+}
+S.plan = planes()[LS.get('actual', '')] || planNuevo();
+
+const findSym = (cat, sid) => {
+  const c = CAT[cat];
+  if (c) for (const g of c.categorias) for (const s of g.simbolos) if (s.id === sid) return s;
+  return { id: sid, nombre: sid, code: '?', shape: 'circle', color: '#777' };
+};
+const feat = id => S.plan.features.find(f => f.id === id);
+function commit() { S.hist.push(JSON.stringify(S.plan.features)); if (S.hist.length > 150) S.hist.shift(); S.redo = []; }
+function cambiado() { render(); guardar(); ui(); }
+function anadir(f) { f.id = uid(); S.plan.features.push(f); cambiado(); return f; }
+function deshacer() {
+  if (!S.hist.length) return toast('Nada que deshacer');
+  S.redo.push(JSON.stringify(S.plan.features)); S.plan.features = JSON.parse(S.hist.pop());
+  if (S.sel && !feat(S.sel)) seleccionar(null); cambiado(); panelSel();
+}
+function rehacer() {
+  if (!S.redo.length) return toast('Nada que rehacer');
+  S.hist.push(JSON.stringify(S.plan.features)); S.plan.features = JSON.parse(S.redo.pop());
+  if (S.sel && !feat(S.sel)) seleccionar(null); cambiado(); panelSel();
+}
+
+/* ---------- toast, popover, modal ---------- */
+let tToast;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('ver'); clearTimeout(tToast); tToast = setTimeout(() => el.classList.remove('ver'), 2600); }
+
+function popover(anchor, html, onPick) {
+  const p = $('#pop');
+  p.innerHTML = html; p.classList.remove('hidden');
+  const r = anchor.getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
+  let x = r.right + 8, y = r.top;
+  if (x + pw > innerWidth - 8) x = r.left - pw - 8;
+  if (x < 8) x = Math.max(8, Math.min(innerWidth - pw - 8, r.left));
+  if (y + ph > innerHeight - 8) y = Math.max(8, innerHeight - ph - 8);
+  if (x === r.left || x === 8) { y = r.bottom + 8 > innerHeight - ph ? r.top - ph - 8 : r.bottom + 8; }
+  p.style.left = x + 'px'; p.style.top = Math.max(8, y) + 'px';
+  p.onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; cerrarPop(); onPick(b.dataset.v); };
+  setTimeout(() => document.addEventListener('pointerdown', fueraPop, true), 0);
+}
+function fueraPop(ev) { if (!$('#pop').contains(ev.target)) cerrarPop(); }
+function cerrarPop() { $('#pop').classList.add('hidden'); document.removeEventListener('pointerdown', fueraPop, true); }
+
+function modal({ titulo, cuerpo, botones, alAbrir }) {
+  return new Promise(res => {
+    const m = $('#modal');
+    m.innerHTML = `<form class="dlg" autocomplete="off"><h2>${esc(titulo)}</h2><div class="body">${cuerpo}</div>
+      <div class="acts">${botones.map(b => `<button type="submit" value="${b.v}" class="${b.cls || ''}">${esc(b.t)}</button>`).join('')}</div></form>`;
+    m.classList.remove('hidden');
+    const form = m.querySelector('form');
+    const cerrar = r => { m.classList.add('hidden'); m.innerHTML = ''; res(r); };
+    form.onsubmit = ev => { ev.preventDefault(); const v = (ev.submitter && ev.submitter.value) || 'ok'; cerrar({ v, data: Object.fromEntries(new FormData(form)) }); };
+    m.onpointerdown = ev => { if (ev.target === m) cerrar({ v: 'cancel', data: {} }); };
+    form.cerrar = cerrar;
+    if (alAbrir) alAbrir(form);
+  });
+}
+const swatches = (name, actual) => `<div class="sw">${PALETA.map(c => `<label title="${c}"><input type="radio" name="${name}" value="${c}" ${c === actual ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div>`;
+
+/* ---------- imágenes de símbolos y etiquetas ---------- */
+const IMGC = {};            // id -> canvas o imagen (para la leyenda del PNG)
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const lum = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; };
+function forma(x, shape, cx, cy, r) {
+  x.beginPath();
+  if (shape === 'square') x.rect(cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7);
+  else if (shape === 'rect') x.rect(cx - r, cy - r * 0.62, r * 2, r * 1.24);
+  else if (shape === 'triangle') { x.moveTo(cx, cy - r); x.lineTo(cx + r * 0.98, cy + r * 0.72); x.lineTo(cx - r * 0.98, cy + r * 0.72); }
+  else if (shape === 'diamond') { x.moveTo(cx, cy - r); x.lineTo(cx + r, cy); x.lineTo(cx, cy + r); x.lineTo(cx - r, cy); }
+  else if (shape === 'hex') { for (let i = 0; i < 6; i++) { const an = Math.PI / 3 * i; x[i ? 'lineTo' : 'moveTo'](cx + r * Math.cos(an), cy + r * Math.sin(an)); } }
+  else if (shape === 'shield') { x.moveTo(cx - r * 0.85, cy - r * 0.85); x.lineTo(cx + r * 0.85, cy - r * 0.85); x.lineTo(cx + r * 0.85, cy + r * 0.2); x.lineTo(cx, cy + r); x.lineTo(cx - r * 0.85, cy + r * 0.2); }
+  else x.arc(cx, cy, r, 0, Math.PI * 2);
+  x.closePath();
+}
+function lienzoSimbolo(def) {
+  const s = 64 * DPR, c = mk(s, s), x = c.getContext('2d'), cx = s / 2, cy = s / 2, r = s * 0.4;
+  x.lineJoin = 'round';
+  forma(x, def.shape, cx, cy, r + s * 0.03); x.fillStyle = 'rgba(0,0,0,.55)'; x.fill();
+  forma(x, def.shape, cx, cy, r); x.fillStyle = def.color; x.fill();
+  x.lineWidth = s * 0.055; x.strokeStyle = '#fff'; x.stroke();
+  const code = def.code || '';
+  let fs = s * 0.3;
+  const fnt = () => `800 ${fs}px system-ui,sans-serif`;
+  x.font = fnt();
+  while (x.measureText(code).width > r * 1.55 && fs > 10) { fs -= 2; x.font = fnt(); }
+  x.fillStyle = lum(def.color) > 0.62 ? '#111' : '#fff';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(code, cx, cy + (def.shape === 'triangle' ? r * 0.22 : def.shape === 'shield' ? -r * 0.05 : 0) + fs * 0.04);
+  return c;
+}
+const imgCargando = {};
+function lienzoDesdeImagen(im) { const s = 64 * DPR, c = mk(s, s), x = c.getContext('2d'); x.drawImage(im, 0, 0, s, s); return c; }
+function registrar(id, c) {
+  IMGC[id] = c;
+  if (map && !map.hasImage(id)) map.addImage(id, c.getContext('2d').getImageData(0, 0, c.width, c.height), { pixelRatio: DPR });
+  return id;
+}
+function imgSimbolo(cat, def) {
+  const id = `s:${cat}:${def.id}`;
+  if (IMGC[id]) { if (map && !map.hasImage(id)) registrar(id, IMGC[id]); return id; }
+  if (def.src) {
+    if (!imgCargando[id]) {
+      imgCargando[id] = true;
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => { registrar(id, lienzoDesdeImagen(im)); render(); construirSimbolos(); };
+      im.onerror = () => { registrar(id, lienzoSimbolo(def)); render(); };
+      im.src = def.src;
+    }
+    const tmp = 'tmp:' + id;
+    if (!IMGC[tmp]) IMGC[tmp] = lienzoSimbolo(def);
+    return registrar(tmp, IMGC[tmp]);
+  }
+  return registrar(id, lienzoSimbolo(def));
+}
+const urlSimbolo = (cat, def) => { const id = `s:${cat}:${def.id}`; if (!IMGC[id] && !def.src) IMGC[id] = lienzoSimbolo(def); return IMGC[id] ? IMGC[id].toDataURL() : def.src; };
+
+function lienzoEtiqueta(lineas, acento, grande, color) {
+  const fs = (grande ? 18 : 13) * DPR, pad = 6 * DPR, lh = fs * 1.25, bar = acento ? 5 * DPR : 0;
+  const t = mk(10, 10).getContext('2d');
+  let w = 0;
+  lineas.forEach((l, i) => { t.font = `${i === 0 ? 700 : 500} ${fs}px system-ui,sans-serif`; w = Math.max(w, t.measureText(l).width); });
+  const c = mk(Math.ceil(w + pad * 2 + bar), Math.ceil(lineas.length * lh + pad * 1.2)), x = c.getContext('2d');
+  const oscuro = !(color && lum(color) < 0.25);
+  x.fillStyle = oscuro ? 'rgba(10,14,20,.84)' : 'rgba(245,245,245,.92)';
+  x.beginPath(); x.roundRect ? x.roundRect(0, 0, c.width, c.height, 5 * DPR) : x.rect(0, 0, c.width, c.height); x.fill();
+  if (acento) { x.fillStyle = acento; x.fillRect(0, 0, bar, c.height); }
+  x.textBaseline = 'top';
+  lineas.forEach((l, i) => {
+    x.font = `${i === 0 ? 700 : 500} ${fs}px system-ui,sans-serif`;
+    x.fillStyle = color || (i === 0 ? '#fff' : '#cfd8e3');
+    x.fillText(l, bar + pad, pad * 0.6 + i * lh + fs * 0.08);
+  });
+  return c;
+}
+function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function imgEtiqueta(lineas, acento, grande, color) {
+  const id = 'l:' + hash(lineas.join('\n') + '|' + acento + '|' + grande + '|' + color);
+  if (!IMGC[id]) IMGC[id] = lienzoEtiqueta(lineas, acento, grande, color);
+  return registrar(id, IMGC[id]);
+}
+function imgFlecha(color) {
+  const id = 'a:' + color;
+  if (!IMGC[id]) {
+    const s = 32 * DPR, c = mk(s, s), x = c.getContext('2d');
+    x.beginPath(); x.moveTo(s / 2, s * 0.04); x.lineTo(s * 0.94, s * 0.9); x.lineTo(s / 2, s * 0.7); x.lineTo(s * 0.06, s * 0.9); x.closePath();
+    x.fillStyle = color; x.fill(); x.lineWidth = 2 * DPR; x.strokeStyle = lum(color) > 0.8 ? '#333' : '#fff'; x.stroke();
+    IMGC[id] = c;
+  }
+  return registrar(id, IMGC[id]);
+}
+
+/* ---------- mapa ---------- */
+const IGN = (svc, layer, fmt) => `https://www.ign.es/wmts/${svc}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=${fmt}`;
+const BASES = {
+  hibrido: { nombre: 'Ortofoto con etiquetas', capas: ['b-pnoa', 'b-etq'] },
+  orto: { nombre: 'Ortofoto sin etiquetas', capas: ['b-pnoa'] },
+  ign: { nombre: 'Mapa topográfico IGN', capas: ['b-ign'] },
+  osm: { nombre: 'OpenStreetMap', capas: ['b-osm'] }
+};
+if (!BASES[S.base]) S.base = 'hibrido';
+const vista = S.plan.vista;
+const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    sources: {
+      pnoa: { type: 'raster', tiles: [IGN('pnoa-ma', 'OI.OrthoimageCoverage', 'image/jpeg')], tileSize: 256, maxzoom: 20, attribution: 'PNOA © IGN · CNIG (CC BY 4.0)' },
+      etq: { type: 'raster', tiles: [IGN('ign-base', 'IGNBaseOrto', 'image/png')], tileSize: 256, maxzoom: 20, attribution: 'IGN Base © IGN' },
+      ign: { type: 'raster', tiles: [IGN('ign-base', 'IGNBaseTodo', 'image/jpeg')], tileSize: 256, maxzoom: 20, attribution: 'IGN Base © IGN' },
+      osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap' },
+      dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 15, encoding: 'terrarium', attribution: 'Relieve: Terrain Tiles (AWS)' }
+    },
+    layers: [
+      { id: 'fondo', type: 'background', paint: { 'background-color': '#0c1117' } },
+      { id: 'b-pnoa', type: 'raster', source: 'pnoa' },
+      { id: 'b-ign', type: 'raster', source: 'ign', layout: { visibility: 'none' } },
+      { id: 'b-osm', type: 'raster', source: 'osm', layout: { visibility: 'none' } },
+      { id: 'b-etq', type: 'raster', source: 'etq' }
+    ]
+  },
+  center: vista ? vista.c : [-5.86, 43.36],
+  zoom: vista ? vista.z : 9,
+  bearing: vista ? vista.b : 0,
+  maxPitch: 75,
+  preserveDrawingBuffer: true,
+  attributionControl: false
+});
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 140 }), 'bottom-left');
+map.addControl(new maplibregl.NavigationControl({ showZoom: false, visualizePitch: true }), 'top-right');
+map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+let listo = false;
+const vacio = () => ({ type: 'FeatureCollection', features: [] });
+const P = (c, p) => ({ type: 'Feature', properties: p, geometry: { type: 'Point', coordinates: c } });
+const L = (cs, p) => ({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: cs } });
+const G = (r, p) => ({ type: 'Feature', properties: p, geometry: { type: 'Polygon', coordinates: r } });
+const poner = (src, fs) => { const s = map.getSource(src); if (s) s.setData({ type: 'FeatureCollection', features: fs }); };
+
+map.on('load', () => {
+  map.addSource('grid', { type: 'geojson', data: vacio() });
+  map.addLayer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#ffffff', 'line-opacity': 0.55, 'line-width': 1 } });
+  ['f-pol', 'f-lin', 'f-pt', 'sel', 'tmp', 'tmp-pt', 'gps'].forEach(s => map.addSource(s, { type: 'geojson', data: vacio() }));
+  map.addLayer({ id: 'pol-fill', type: 'fill', source: 'f-pol', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
+  map.addLayer({ id: 'pol-line', type: 'line', source: 'f-pol', paint: { 'line-color': ['get', 'color'], 'line-width': 3 } });
+  map.addLayer({ id: 'lin-halo', type: 'line', source: 'f-lin', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.45)', 'line-width': ['+', ['get', 'w'], 3] } });
+  map.addLayer({ id: 'lin', type: 'line', source: 'f-lin', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'] } });
+  map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#00e5ff', 'line-width': 12, 'line-opacity': 0.45 } });
+  map.addLayer({ id: 'sel-pt', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['get', 'r'], 'circle-color': 'rgba(0,229,255,.15)', 'circle-stroke-color': '#00e5ff', 'circle-stroke-width': 3 } });
+  const simb = { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'icon-ignore-placement': true };
+  map.addLayer({ id: 'pt-arrow', type: 'symbol', source: 'f-pt', filter: ['==', ['get', 'k'], 'arrow'], layout: Object.assign({}, simb, { 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-size': ['get', 'size'] }) });
+  map.addLayer({ id: 'pt-plab', type: 'symbol', source: 'f-pt', filter: ['==', ['get', 'k'], 'plab'], layout: simb });
+  map.addLayer({ id: 'pt-sym', type: 'symbol', source: 'f-pt', filter: ['in', ['get', 'k'], ['literal', ['sym', 'txt']]], layout: Object.assign({}, simb, { 'icon-rotate': ['get', 'rot'], 'icon-size': ['get', 'size'] }) });
+  map.addLayer({ id: 'pt-lab', type: 'symbol', source: 'f-pt', filter: ['==', ['get', 'k'], 'lab'], layout: Object.assign({}, simb, { 'icon-anchor': 'top', 'icon-offset': ['get', 'off'] }) });
+  map.addLayer({ id: 'tmp-fill', type: 'fill', source: 'tmp', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.18 } });
+  map.addLayer({ id: 'tmp-line', type: 'line', source: 'tmp', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'], 'line-dasharray': [2, 1.2] } });
+  map.addLayer({ id: 'tmp-vert', type: 'circle', source: 'tmp-pt', filter: ['==', ['get', 'k'], 'v'], paint: { 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 3 } });
+  map.addLayer({ id: 'tmp-lab', type: 'symbol', source: 'tmp-pt', filter: ['==', ['get', 'k'], 'lab'], layout: simb });
+  map.addLayer({ id: 'gps-acc', type: 'fill', source: 'gps', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2196f3', 'fill-opacity': 0.15, 'fill-outline-color': '#2196f3' } });
+  map.addLayer({ id: 'gps-dot', type: 'circle', source: 'gps', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 8, 'circle-color': '#2196f3', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
+  listo = true;
+  aplicarBase(); S.wms.forEach(anadirWMSCapa);
+  if (vista && vista.p) map.setPitch(vista.p);
+  render(); ui();
+});
+map.on('error', e => {
+  const u = e && e.error && String(e.error.message || '');
+  if (/ign\.es|tile/i.test(u) && !map._avisoTeselas) { map._avisoTeselas = true; toast('Algunas teselas no cargan. Prueba otro mapa base.'); }
+});
+
+function aplicarBase() {
+  ['b-pnoa', 'b-etq', 'b-ign', 'b-osm'].forEach(l => map.setLayoutProperty(l, 'visibility', BASES[S.base].capas.includes(l) ? 'visible' : 'none'));
+}
+
+/* ---------- pintar ---------- */
+function render() {
+  if (!listo) return;
+  const pol = [], lin = [], pt = [];
+  for (const f of S.plan.features) {
+    if (f.t === 'sym') {
+      const d = findSym(f.cat, f.sid), sz = f.size || 1;
+      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d), rot: f.rot || 0, size: 0.72 * sz }));
+      if (f.etq) pt.push(P(f.c, { fid: f.id, k: 'lab', img: imgEtiqueta(f.etq.split('\n'), null, false), off: [0, 25 * sz] }));
+    } else if (f.t === 'txt') {
+      pt.push(P(f.c, { fid: f.id, k: 'txt', img: imgEtiqueta(f.txt.split('\n'), null, true, f.color), rot: 0, size: f.size || 1 }));
+    } else if (f.t === 'lin') {
+      lin.push(L(f.cs, { fid: f.id, color: f.color, w: f.w }));
+      if (f.flecha && f.cs.length > 1) {
+        const n = f.cs.length, a = f.cs[n - 1];
+        let b = f.cs[n - 2];
+        if (f.modo === 'free') { for (let i = n - 2; i >= 0; i--) { b = f.cs[i]; if (dist(b, a) > 3 * f.w * metrosPx()) break; } }
+        pt.push(P(a, { fid: f.id, k: 'arrow', img: imgFlecha(f.color), rot: rumbo(b, a), size: Math.max(0.7, f.w / 4.5) }));
+      }
+    } else if (f.t === 'pol') {
+      pol.push(G([[...f.cs, f.cs[0]]], { fid: f.id, color: f.color }));
+      const lineas = [f.nombre || 'Sector'];
+      if (f.medios) lineas.push(...f.medios.split('\n').filter(Boolean));
+      pt.push(P(centro(f.cs), { fid: f.id, k: 'plab', img: imgEtiqueta(lineas, f.color, false) }));
+    }
+  }
+  poner('f-pol', pol); poner('f-lin', lin); poner('f-pt', pt);
+  pintarSel(); pintarTemp(); pintarRejilla();
+}
+const metrosPx = () => 40075016.686 * Math.cos(rad(map.getCenter().lat)) / (512 * 2 ** map.getZoom());
+
+function pintarSel() {
+  if (!listo) return;
+  const f = S.sel && feat(S.sel);
+  if (!f) return poner('sel', []);
+  if (f.t === 'sym' || f.t === 'txt') poner('sel', [P(f.c, { r: 28 * (f.size || 1) })]);
+  else if (f.t === 'lin') poner('sel', [L(f.cs, {})]);
+  else poner('sel', [L([...f.cs, f.cs[0]], {})]);
+}
+
+function pintarTemp() {
+  if (!listo) return;
+  const ln = [], pts = [];
+  const d = S.dibujo;
+  if (d && d.pts.length) {
+    const pr = { color: S.color, w: d.tipo === 'pol' ? 3 : S.grosor };
+    if (d.tipo === 'pol' && d.pts.length > 2) ln.push(G([[...d.pts, d.pts[0]]], pr));
+    if (d.pts.length > 1) ln.push(L(d.tipo === 'pol' && d.pts.length > 2 ? [...d.pts, d.pts[0]] : d.pts, pr));
+    d.pts.forEach(c => pts.push(P(c, { k: 'v', color: S.color })));
+  }
+  if (trazo && trazo.pts.length > 1) ln.push(L(trazo.pts, { color: S.color, w: S.grosor }));
+  const m = S.medida;
+  if (m && m.pts.length) {
+    const pr = { color: '#ffeb3b', w: 3 };
+    if (m.tipo === 'area' && m.pts.length > 2) { ln.push(G([[...m.pts, m.pts[0]]], pr)); ln.push(L([...m.pts, m.pts[0]], pr)); }
+    else if (m.pts.length > 1) ln.push(L(m.pts, pr));
+    m.pts.forEach(c => pts.push(P(c, { k: 'v', color: '#ffeb3b' })));
+    if (m.tipo === 'dist') for (let i = 1; i < m.pts.length; i++) {
+      const a = m.pts[i - 1], b = m.pts[i];
+      pts.push(P([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { k: 'lab', img: imgEtiqueta([fmtD(dist(a, b))], null, false) }));
+    }
+  }
+  poner('tmp', ln); poner('tmp-pt', pts);
+}
+
+function pintarRejilla() {
+  if (!listo) return;
+  if (!S.rejilla) { S.paso = 0; return poner('grid', []); }
+  const b = map.getBounds();
+  const esq = [b.getSouthWest(), b.getNorthEast(), b.getNorthWest(), b.getSouthEast()].map(p => UTM.fwd(p.lng, p.lat));
+  const xs = esq.map(e => e[0]), ys = esq.map(e => e[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const span = Math.max(x1 - x0, y1 - y0);
+  const paso = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(p => span / p <= 14) || 100000;
+  S.paso = paso;
+  const fs = [], n = 12;
+  for (let x = Math.ceil(x0 / paso) * paso; x <= x1; x += paso) {
+    const cs = []; for (let i = 0; i <= n; i++) cs.push(UTM.inv(x, y0 + (y1 - y0) * i / n)); fs.push(L(cs, {}));
+  }
+  for (let y = Math.ceil(y0 / paso) * paso; y <= y1; y += paso) {
+    const cs = []; for (let i = 0; i <= n; i++) cs.push(UTM.inv(x0 + (x1 - x0) * i / n, y)); fs.push(L(cs, {}));
+  }
+  poner('grid', fs);
+}
+map.on('moveend', () => { pintarRejilla(); guardar(); });
+
+/* ---------- interfaz ---------- */
+function construirCategorias() {
+  const c = CAT[S.catalogo];
+  if (S.categoria >= c.categorias.length) S.categoria = 0;
+  $('#cats').innerHTML = c.categorias.map((g, i) => `<button class="chip ${i === S.categoria ? 'on' : ''}" data-c="${i}">${esc(g.nombre)}</button>`).join('');
+  construirSimbolos();
+}
+function construirSimbolos() {
+  const g = CAT[S.catalogo].categorias[S.categoria];
+  $('#syms').innerHTML = g.simbolos.map(s => {
+    const on = S.simbolo && S.simbolo.cat === S.catalogo && S.simbolo.id === s.id;
+    return `<button class="sym ${on ? 'on' : ''}" data-s="${esc(s.id)}" title="${esc(s.nombre)}" aria-label="${esc(s.nombre)}"><img alt="" src="${urlSimbolo(S.catalogo, s)}"></button>`;
+  }).join('');
+}
+$('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; S.categoria = +b.dataset.c; construirCategorias(); };
+$('#syms').onclick = e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  const id = b.dataset.s;
+  if (S.simbolo && S.simbolo.cat === S.catalogo && S.simbolo.id === id) { S.simbolo = null; ponerHerr(null); }
+  else {
+    ponerModo('lapiz'); ponerHerr('sym'); S.simbolo = { cat: S.catalogo, id };
+    toast(`Toca el mapa para colocar «${findSym(S.catalogo, id).nombre}»`);
+  }
+  construirSimbolos(); ui();
+};
+$('#topFold').onclick = () => $('#top').classList.toggle('fold');
+
+$('#catBtn').onclick = e => {
+  popover(e.currentTarget, Object.entries(CAT).map(([k, c]) =>
+    `<button class="it ${k === S.catalogo ? 'on' : ''}" data-v="${k}"><b>${esc(c.nombre)}</b><span style="color:var(--mute);font-size:12px">${esc(c.largo)}${c.provisional ? ' · provisional' : ''}</span></button>`).join(''),
+  v => { S.catalogo = v; S.categoria = 0; LS.set('catalogo', v); if (S.herr === 'sym') { S.simbolo = null; ponerHerr(null); } construirCategorias(); ui(); });
+};
+
+function ponerModo(m) {
+  S.modo = m;
+  if (m === 'mano') { S.herr = null; S.simbolo = null; cancelarDibujo(); map.dragPan.enable(); map.doubleClickZoom.enable(); construirSimbolos(); }
+  else { seleccionar(null); map.doubleClickZoom.disable(); }
+  ui();
+}
+function ponerHerr(h) {
+  if (S.dibujo && S.dibujo.tipo !== h) cancelarDibujo();
+  S.herr = h;
+  if (h !== 'sym') { S.simbolo = null; construirSimbolos(); }
+  if (h === 'free') map.dragPan.disable(); else map.dragPan.enable();
+  if (h === 'seg') toast('Toca puntos en el mapa y pulsa Terminar');
+  if (h === 'pol') toast('Toca los vértices del sector y pulsa Terminar');
+  if (h === 'txt') toast('Toca el mapa donde quieras el texto');
+  if (h === 'free') toast('Dibuja con un dedo. Con dos dedos mueves el mapa');
+  ui();
+}
+$('#bMano').onclick = () => ponerModo('mano');
+$('#bLapiz').onclick = () => ponerModo('lapiz');
+$('#bUndo').onclick = deshacer;
+$('#bRedo').onclick = rehacer;
+$('#right').onclick = e => {
+  const b = e.target.closest('[data-h]'); if (!b) return;
+  ponerHerr(S.herr === b.dataset.h ? null : b.dataset.h);
+};
+$('#bColor').onclick = e => popover(e.currentTarget, `<div class="row">${PALETA.map(c => `<button data-v="${c}" class="${c === S.color ? 'on' : ''}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>`, v => { S.color = v; ui(); pintarTemp(); });
+$('#bGrosor').onclick = e => popover(e.currentTarget, GROSORES.map(g => `<button class="it ${g === S.grosor ? 'on' : ''}" data-v="${g}"><span style="display:block;width:70px;height:${g}px;background:var(--ink);border-radius:4px"></span>${g} px</button>`).join(''), v => { S.grosor = +v; ui(); });
+$('#bFlecha').onclick = () => { S.flecha = !S.flecha; ui(); toast(S.flecha ? 'Las líneas acabarán en flecha' : 'Líneas sin flecha'); };
+
+function ui() {
+  document.body.classList.toggle('lapiz', S.modo === 'lapiz');
+  $('#bMano').classList.toggle('on', S.modo === 'mano');
+  $('#bLapiz').classList.toggle('on', S.modo === 'lapiz');
+  document.querySelectorAll('#right [data-h]').forEach(b => b.classList.toggle('on', S.herr === b.dataset.h));
+  $('#bColor .swatch').style.background = S.color;
+  $('#bGrosor .grosor').style.height = Math.min(S.grosor, 10) + 'px';
+  $('#bFlecha').classList.toggle('on', S.flecha);
+  $('#bUndo').style.opacity = S.hist.length ? 1 : 0.45;
+  $('#bRedo').style.opacity = S.redo.length ? 1 : 0.45;
+  $('#b3d').classList.toggle('on', S.tresD);
+  $('#bGps').classList.toggle('on', S.watch != null);
+  $('#bMedir').classList.toggle('on', !!S.medida);
+  const c = CAT[S.catalogo];
+  $('#catBtn').innerHTML = `${esc(c.nombre)}${c.provisional ? '<small>provisional</small>' : ''}`;
+  $('#planTit').textContent = S.plan.titulo || 'Plano táctico';
+  $('#planSit').textContent = `Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}`;
+}
+
+/* ---------- selección y edición ---------- */
+function seleccionar(id) { S.sel = id; pintarSel(); panelSel(); }
+function tocado(pt) {
+  const capas = ['pt-sym', 'pt-arrow', 'pt-lab', 'pt-plab', 'lin', 'pol-line', 'pol-fill'];
+  const fs = map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: capas });
+  return fs.length ? fs[0].properties.fid : null;
+}
+function panelSel() {
+  const el = $('#selpanel'), f = S.sel && feat(S.sel);
+  if (!f) { el.classList.add('hidden'); return; }
+  const B = (a, i, t, cls) => `<button class="btn ${cls || ''}" data-a="${a}">${ico(i)}${t}</button>`;
+  let h = '';
+  if (f.t === 'sym') h = `<span class="tit">${esc(findSym(f.cat, f.sid).nombre)}</span>${B('rotl', 'rotl', '')}${B('rotr', 'rotr', '')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}${B('etq', 'tag', 'Etiqueta')}`;
+  else if (f.t === 'txt') h = `<span class="tit">Texto</span>${B('txt', 'edit', 'Editar')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}`;
+  else if (f.t === 'lin') h = `<span class="tit">${f.flecha ? 'Flecha' : 'Línea'} · ${fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '')}`;
+  else h = `<span class="tit">${esc(f.nombre || 'Sector')} · ${fmtA(area(f.cs))}</span>${B('sector', 'edit', 'Editar sector')}`;
+  el.innerHTML = h + B('borrar', 'trash', 'Borrar', 'pri') + B('cerrar', 'x', '');
+  el.classList.remove('hidden');
+}
+$('#selpanel').onclick = async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const f = feat(S.sel); if (!f) return;
+  const a = b.dataset.a;
+  if (a === 'cerrar') return seleccionar(null);
+  if (a === 'borrar') { commit(); S.plan.features = S.plan.features.filter(x => x.id !== f.id); seleccionar(null); return cambiado(); }
+  if (a === 'rotl' || a === 'rotr') { commit(); f.rot = ((f.rot || 0) + (a === 'rotl' ? -15 : 15) + 360) % 360; }
+  if (a === 'menos' || a === 'mas') { commit(); f.size = Math.min(2.5, Math.max(0.5, (f.size || 1) + (a === 'mas' ? 0.25 : -0.25))); }
+  if (a === 'wmenos' || a === 'wmas') { commit(); f.w = Math.min(16, Math.max(2, f.w + (a === 'wmas' ? 2 : -2))); }
+  if (a === 'flecha') { commit(); f.flecha = !f.flecha; }
+  if (a === 'color') return popover(b, `<div class="row">${PALETA.map(c => `<button data-v="${c}" class="${c === f.color ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>`, v => { commit(); f.color = v; cambiado(); });
+  if (a === 'etq') {
+    const r = await modal({ titulo: 'Etiqueta del símbolo', cuerpo: `<label>Indicativo, dotación o nota<textarea name="etq" rows="2" placeholder="B1 Valdés · 5 efectivos">${esc(f.etq || '')}</textarea></label>`, botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }] });
+    if (r.v !== 'ok') return;
+    commit(); f.etq = r.data.etq.trim();
+  }
+  if (a === 'txt') { const d = await dlgTexto(f); if (!d) return; commit(); Object.assign(f, d); }
+  if (a === 'sector') { const d = await dlgSector(f); if (!d) return; commit(); Object.assign(f, d); }
+  cambiado(); panelSel();
+};
+
+async function dlgSector(f) {
+  const n = S.plan.features.filter(x => x.t === 'pol').length + 1;
+  const r = await modal({
+    titulo: f ? 'Editar sector' : 'Nuevo sector',
+    cuerpo: `<label>Nombre<input type="text" name="nombre" value="${esc(f ? f.nombre : 'S' + n)}"></label>
+      <label>Medios y misión<textarea name="medios" rows="3" placeholder="B1 Valdés + BRIF · ataque directo flanco derecho">${esc(f ? f.medios : '')}</textarea></label>
+      <div><div class="nota" style="margin-bottom:6px">Color</div>${swatches('color', f ? f.color : S.color)}</div>`,
+    botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }]
+  });
+  if (r.v !== 'ok') return null;
+  return { nombre: (r.data.nombre || '').trim() || 'S' + n, medios: (r.data.medios || '').trim(), color: r.data.color || S.color };
+}
+async function dlgTexto(f) {
+  const r = await modal({
+    titulo: f ? 'Editar texto' : 'Nuevo texto',
+    cuerpo: `<label>Texto<textarea name="txt" rows="3">${esc(f ? f.txt : '')}</textarea></label>
+      <div><div class="nota" style="margin-bottom:6px">Color</div>${swatches('color', f ? f.color : (S.color === '#111111' ? '#ffffff' : S.color))}</div>`,
+    botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }]
+  });
+  if (r.v !== 'ok' || !(r.data.txt || '').trim()) return null;
+  return { txt: r.data.txt.trim(), color: r.data.color || '#ffffff' };
+}
+
+/* ---------- dibujo de líneas y sectores ---------- */
+function cancelarDibujo() { S.dibujo = null; trazo = null; pintarTemp(); panelDibujo(); }
+function panelDibujo() {
+  const el = $('#drawpanel'), d = S.dibujo;
+  if (!d) { el.classList.add('hidden'); return; }
+  const n = d.pts.length;
+  const dato = d.tipo === 'pol' ? (n > 2 ? fmtA(area(d.pts)) : `${n} punto${n === 1 ? '' : 's'}`) : (n > 1 ? fmtD(largo(d.pts)) : `${n} punto${n === 1 ? '' : 's'}`);
+  el.innerHTML = `<span class="tit">${d.tipo === 'pol' ? 'Sector' : 'Línea'}</span><span class="dato">${dato}</span>
+    <button class="btn" data-a="quitar">${ico('undo')}Quitar punto</button><button class="btn" data-a="cancelar">${ico('x')}Cancelar</button>
+    <button class="btn pri" data-a="fin">${ico('check')}Terminar</button>`;
+  el.classList.remove('hidden');
+}
+$('#drawpanel').onclick = async e => {
+  const b = e.target.closest('[data-a]'); if (!b || !S.dibujo) return;
+  const d = S.dibujo;
+  if (b.dataset.a === 'quitar') { d.pts.pop(); pintarTemp(); return panelDibujo(); }
+  if (b.dataset.a === 'cancelar') return cancelarDibujo();
+  if (d.tipo === 'seg') {
+    if (d.pts.length < 2) return toast('Hacen falta al menos 2 puntos');
+    commit(); anadir({ t: 'lin', modo: 'seg', cs: d.pts, color: S.color, w: S.grosor, flecha: S.flecha });
+  } else {
+    if (d.pts.length < 3) return toast('Hacen falta al menos 3 vértices');
+    const datos = await dlgSector(null); if (!datos) return;
+    commit(); anadir(Object.assign({ t: 'pol', cs: d.pts }, datos));
+  }
+  cancelarDibujo();
+};
+
+/* ---------- medir ---------- */
+function panelMedida() {
+  const el = $('#measpanel'), m = S.medida;
+  if (!m) { el.classList.add('hidden'); return; }
+  let dato = 'Toca puntos en el mapa';
+  if (m.tipo === 'dist' && m.pts.length > 1) dato = fmtD(largo(m.pts));
+  if (m.tipo === 'area' && m.pts.length > 2) dato = `${fmtA(area(m.pts))} · perímetro ${fmtD(largo([...m.pts, m.pts[0]]))}`;
+  el.innerHTML = `<button class="btn ${m.tipo === 'dist' ? 'on' : ''}" data-a="dist">Distancia</button><button class="btn ${m.tipo === 'area' ? 'on' : ''}" data-a="area">Área</button>
+    <span class="dato">${dato}</span><button class="btn" data-a="quitar">${ico('undo')}</button><button class="btn" data-a="limpiar">${ico('trash')}</button><button class="btn" data-a="cerrar">${ico('x')}</button>`;
+  el.classList.remove('hidden');
+}
+$('#measpanel').onclick = e => {
+  const b = e.target.closest('[data-a]'); if (!b || !S.medida) return;
+  const a = b.dataset.a;
+  if (a === 'dist' || a === 'area') S.medida.tipo = a;
+  if (a === 'quitar') S.medida.pts.pop();
+  if (a === 'limpiar') S.medida.pts = [];
+  if (a === 'cerrar') S.medida = null;
+  pintarTemp(); panelMedida(); ui();
+};
+$('#bMedir').onclick = () => {
+  if (S.medida) S.medida = null;
+  else { S.medida = { tipo: 'dist', pts: [] }; seleccionar(null); cancelarDibujo(); }
+  pintarTemp(); panelMedida(); ui();
+};
+
+/* ---------- gestos sobre el mapa ---------- */
+let trazo = null, arrastre = null, pulsacion = null;
+map.on('click', async e => {
+  const ll = e.lngLat.toArray();
+  if (S.medida) { S.medida.pts.push(ll); pintarTemp(); return panelMedida(); }
+  if (S.modo === 'lapiz' && S.herr) {
+    if (S.herr === 'sym' && S.simbolo) { commit(); anadir({ t: 'sym', c: ll, cat: S.simbolo.cat, sid: S.simbolo.id, rot: 0, size: 1, etq: '' }); return; }
+    if (S.herr === 'seg' || S.herr === 'pol') { if (!S.dibujo) S.dibujo = { tipo: S.herr, pts: [] }; S.dibujo.pts.push(ll); pintarTemp(); return panelDibujo(); }
+    if (S.herr === 'txt') { const d = await dlgTexto(null); if (d) { commit(); anadir(Object.assign({ t: 'txt', c: ll, size: 1 }, d)); } return; }
+    if (S.herr === 'free') return;
+  }
+  seleccionar(tocado(e.point));
+});
+function abajo(e) {
+  const dedos = e.points ? e.points.length : 1;
+  if (S.modo === 'lapiz' && S.herr === 'free' && !S.medida) {
+    if (dedos > 1) { trazo = null; pintarTemp(); return; }
+    e.preventDefault(); trazo = { pts: [e.lngLat.toArray()], ult: e.point }; return;
+  }
+  if (S.modo === 'mano' && S.sel && dedos === 1 && !S.medida && tocado(e.point) === S.sel) {
+    e.preventDefault(); map.dragPan.disable();
+    arrastre = { ini: e.lngLat, orig: clone(feat(S.sel)), foto: JSON.stringify(S.plan.features), movido: false };
+    return;
+  }
+  if (S.modo === 'mano' && dedos === 1 && e.type === 'touchstart') {
+    const ll = e.lngLat; pulsacion = { pt: e.point, t: setTimeout(() => { pulsacion = null; verCoordenadas(ll.toArray()); }, 650) };
+  }
+}
+function mover(e) {
+  if (pulsacion && (Math.hypot(e.point.x - pulsacion.pt.x, e.point.y - pulsacion.pt.y) > 10 || (e.points && e.points.length > 1))) { clearTimeout(pulsacion.t); pulsacion = null; }
+  if (trazo) {
+    if (e.points && e.points.length > 1) { trazo = null; pintarTemp(); return; }
+    if (Math.hypot(e.point.x - trazo.ult.x, e.point.y - trazo.ult.y) >= 4) { trazo.pts.push(e.lngLat.toArray()); trazo.ult = e.point; pintarTemp(); }
+    return;
+  }
+  if (arrastre) {
+    const f = feat(S.sel); if (!f) return;
+    const dx = e.lngLat.lng - arrastre.ini.lng, dy = e.lngLat.lat - arrastre.ini.lat, o = arrastre.orig;
+    if (o.c) f.c = [o.c[0] + dx, o.c[1] + dy];
+    if (o.cs) f.cs = o.cs.map(c => [c[0] + dx, c[1] + dy]);
+    arrastre.movido = true; render();
+  }
+}
+function arriba() {
+  if (pulsacion) { clearTimeout(pulsacion.t); pulsacion = null; }
+  if (trazo) {
+    if (trazo.pts.length > 1) { commit(); anadir({ t: 'lin', modo: 'free', cs: trazo.pts, color: S.color, w: S.grosor, flecha: S.flecha }); }
+    trazo = null; pintarTemp();
+  }
+  if (arrastre) {
+    if (arrastre.movido) { S.hist.push(arrastre.foto); S.redo = []; guardar(); ui(); }
+    arrastre = null; map.dragPan.enable();
+  }
+}
+['mousedown', 'touchstart'].forEach(t => map.on(t, abajo));
+['mousemove', 'touchmove'].forEach(t => map.on(t, mover));
+['mouseup', 'touchend', 'touchcancel'].forEach(t => map.on(t, arriba));
+map.on('contextmenu', e => verCoordenadas(e.lngLat.toArray()));
+
+function verCoordenadas(c) {
+  const el = $('#coordpanel');
+  const txt = `ETRS89 UTM 30N: ${fmtUTM(c)} · ${c[1].toFixed(5)}, ${c[0].toFixed(5)}`;
+  el.innerHTML = `<span class="tit">${esc(txt)}</span><button class="btn" data-a="copiar">${ico('copy')}Copiar</button><button class="btn" data-a="cerrar">${ico('x')}</button>`;
+  el.classList.remove('hidden');
+  el.onclick = async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    if (b.dataset.a === 'copiar') { try { await navigator.clipboard.writeText(txt); toast('Coordenadas copiadas'); } catch (err) { toast('No se pudo copiar'); } }
+    el.classList.add('hidden');
+  };
+}
+
+/* ---------- ubicación, 3D ---------- */
+function circulo(c, r) { const cs = []; for (let i = 0; i <= 48; i++) { const an = 2 * Math.PI * i / 48; cs.push([c[0] + r * Math.sin(an) / (111320 * Math.cos(rad(c[1]))), c[1] + r * Math.cos(an) / 110540]); } return cs; }
+function pintarGPS() { if (!listo) return; poner('gps', S.gps ? [G([circulo(S.gps.c, S.gps.acc)], {}), P(S.gps.c, {})] : []); }
+$('#bGps').onclick = () => {
+  if (S.watch != null) { navigator.geolocation.clearWatch(S.watch); S.watch = null; S.gps = null; pintarGPS(); return ui(); }
+  if (!('geolocation' in navigator)) return toast('Este navegador no da la ubicación');
+  let primera = true;
+  S.watch = navigator.geolocation.watchPosition(p => {
+    S.gps = { c: [p.coords.longitude, p.coords.latitude], acc: p.coords.accuracy };
+    pintarGPS();
+    if (primera) { primera = false; map.flyTo({ center: S.gps.c, zoom: Math.max(map.getZoom(), 16) }); toast(`Precisión ± ${Math.round(p.coords.accuracy)} m`); }
+  }, err => {
+    toast(err.code === 1 ? 'Permiso de ubicación denegado' : 'Ubicación no disponible');
+    if (S.watch != null) navigator.geolocation.clearWatch(S.watch);
+    S.watch = null; ui();
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  ui();
+};
+$('#b3d').onclick = () => {
+  S.tresD = !S.tresD;
+  if (S.tresD) { map.setTerrain({ source: 'dem', exaggeration: 1.5 }); map.easeTo({ pitch: 60, duration: 800 }); toast('3D: inclina con dos dedos hacia arriba o abajo'); }
+  else { map.setTerrain(null); map.easeTo({ pitch: 0, duration: 600 }); }
+  ui();
+};
+
+/* ---------- buscar ---------- */
+function leerCoordenadas(q) {
+  const n = q.replace(/[^\d.,\-\s]/g, ' ').trim().split(/[\s,;]+/).map(Number).filter(v => !isNaN(v));
+  if (n.length !== 2) return null;
+  const [a, b] = n;
+  if (Math.abs(a) <= 90 && Math.abs(b) <= 180) return Math.abs(a) > 30 ? [b, a] : [a, b];
+  if (a > 100000 && b > 3000000) return UTM.inv(a, b);
+  return null;
+}
+$('#bBuscar').onclick = () => {
+  modal({
+    titulo: 'Buscar lugar o coordenadas',
+    cuerpo: `<label>Lugar, o coordenadas (43.36, -5.85 · UTM 30N: 268500 4804000)<input type="text" name="q" enterkeyhint="search"></label><div class="lista" id="resBus"></div>`,
+    botones: [{ t: 'Cerrar', v: 'cancel' }, { t: 'Buscar', v: 'ok', cls: 'pri' }],
+    alAbrir: form => {
+      setTimeout(() => form.q.focus(), 60);
+      form.onsubmit = async ev => {
+        ev.preventDefault();
+        if (ev.submitter && ev.submitter.value === 'cancel') return form.cerrar({ v: 'cancel' });
+        const q = form.q.value.trim(); if (!q) return;
+        const c = leerCoordenadas(q);
+        if (c) { form.cerrar({ v: 'ok' }); return irA(c, 16, true); }
+        const res = form.querySelector('#resBus');
+        res.innerHTML = '<p class="nota">Buscando…</p>';
+        try {
+          const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=es&accept-language=es&viewbox=-7.2,43.75,-4.4,42.85&q=${encodeURIComponent(q)}`);
+          const js = await r.json();
+          if (!js.length) { res.innerHTML = '<p class="nota">Sin resultados</p>'; return; }
+          res.innerHTML = js.map((x, i) => `<div class="fila"><span class="t">${esc(x.display_name)}</span><button type="button" class="b2" data-i="${i}">Ir</button></div>`).join('');
+          res.onclick = e2 => { const b = e2.target.closest('[data-i]'); if (!b) return; const x = js[+b.dataset.i]; form.cerrar({ v: 'ok' }); irA([+x.lon, +x.lat], 15, false); };
+        } catch (err) { res.innerHTML = '<p class="nota">No se pudo buscar (sin conexión)</p>'; }
+      };
+    }
+  });
+};
+function irA(c, z, marcar) { map.flyTo({ center: c, zoom: z }); if (marcar) setTimeout(() => verCoordenadas(c), 900); }
+
+/* ---------- capas y mapa base ---------- */
+$('#bBase').onclick = e => popover(e.currentTarget, Object.entries(BASES).map(([k, b]) => `<button class="it ${k === S.base ? 'on' : ''}" data-v="${k}">${esc(b.nombre)}</button>`).join(''), v => { S.base = v; LS.set('base', v); aplicarBase(); });
+function wmsUrl(w) { return `${w.url}${w.url.includes('?') ? '&' : '?'}SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${encodeURIComponent(w.capa)}&STYLES=&FORMAT=image/png&TRANSPARENT=true&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}`; }
+function anadirWMSCapa(w) {
+  if (!listo || map.getSource('wms-' + w.id)) return;
+  map.addSource('wms-' + w.id, { type: 'raster', tiles: [wmsUrl(w)], tileSize: 256 });
+  map.addLayer({ id: 'wms-' + w.id, type: 'raster', source: 'wms-' + w.id, layout: { visibility: w.on ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.85 } }, 'grid');
+}
+const PRESETS = [
+  { nombre: 'Catastro (parcelas)', url: 'https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx', capa: 'Catastro' },
+  { nombre: 'Límites administrativos IGN', url: 'https://www.ign.es/wms-inspire/unidades-administrativas', capa: 'AU.AdministrativeUnit' },
+  { nombre: 'Hidrografía IGN', url: 'https://servicios.idee.es/wms-inspire/hidrografia', capa: 'HY.PhysicalWaters.Waterbodies' }
+];
+$('#bCapas').onclick = () => {
+  const lista = () => S.wms.map(w => `<div class="fila"><label class="chk" style="flex:1"><input type="checkbox" data-w="${w.id}" ${w.on ? 'checked' : ''}>${esc(w.nombre)}</label><button type="button" class="b2" data-del="${w.id}">${ico('trash')}</button></div>`).join('') || '<p class="nota">Sin capas WMS añadidas.</p>';
+  modal({
+    titulo: 'Capas',
+    cuerpo: `<label class="chk"><input type="checkbox" id="cRej" ${S.rejilla ? 'checked' : ''}>Rejilla UTM (ETRS89 · huso 30)</label>
+      <div><div class="nota" style="margin-bottom:6px">Capas WMS</div><div class="lista" id="lWms">${lista()}</div></div>
+      <div><div class="nota" style="margin-bottom:6px">Añadir</div><div class="lista">${PRESETS.map((p, i) => `<div class="fila"><span class="t">${esc(p.nombre)}</span><button type="button" class="b2" data-p="${i}">Añadir</button></div>`).join('')}</div></div>
+      <div class="grid2"><label>URL del WMS<input type="url" name="url" placeholder="https://…/wms"></label><label>Nombre de la capa<input type="text" name="capa"></label></div>
+      <button type="button" class="b2" id="addWms">Añadir WMS</button>
+      <p class="nota">Si una capa no aparece, su servidor no permite usarla desde una web (CORS) o no da EPSG:3857.</p>`,
+    botones: [{ t: 'Cerrar', v: 'ok', cls: 'pri' }],
+    alAbrir: form => {
+      const refrescar = () => { form.querySelector('#lWms').innerHTML = lista(); LS.set('wms', S.wms); };
+      const nueva = w => { w.id = uid(); w.on = true; S.wms.push(w); anadirWMSCapa(w); refrescar(); };
+      form.querySelector('#cRej').onchange = ev => { S.rejilla = ev.target.checked; pintarRejilla(); };
+      form.onclick = ev => {
+        const p = ev.target.closest('[data-p]'); if (p) return nueva(Object.assign({}, PRESETS[+p.dataset.p]));
+        const d = ev.target.closest('[data-del]');
+        if (d) { const id = d.dataset.del; if (map.getLayer('wms-' + id)) { map.removeLayer('wms-' + id); map.removeSource('wms-' + id); } S.wms = S.wms.filter(w => w.id !== id); return refrescar(); }
+        if (ev.target.id === 'addWms') {
+          const url = form.url.value.trim(), capa = form.capa.value.trim();
+          if (!url || !capa) return toast('Pon la URL y el nombre de la capa');
+          nueva({ nombre: capa, url, capa }); form.url.value = ''; form.capa.value = '';
+        }
+      };
+      form.onchange = ev => {
+        const id = ev.target.dataset && ev.target.dataset.w; if (!id) return;
+        const w = S.wms.find(x => x.id === id); w.on = ev.target.checked;
+        if (map.getLayer('wms-' + id)) map.setLayoutProperty('wms-' + id, 'visibility', w.on ? 'visible' : 'none');
+        LS.set('wms', S.wms);
+      };
+    }
+  });
+};
+
+/* ---------- planos: guardar, abrir, situación nueva, exportar ---------- */
+$('#planChip').onclick = () => {
+  const filas = () => Object.values(planes()).sort((a, b) => (b.mod || 0) - (a.mod || 0)).map(p => `<div class="fila"><span class="t">${esc(p.titulo)} · Sit. ${p.sitac}<br><small>${esc(p.lugar || 'sin lugar')} · ${new Date(p.mod || p.creado).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}${p.id === S.plan.id ? ' · abierto' : ''}</small></span>${p.id === S.plan.id ? '' : `<button type="button" class="b2" data-ab="${p.id}">Abrir</button><button type="button" class="b2" data-bo="${p.id}">${ico('trash')}</button>`}</div>`).join('');
+  modal({
+    titulo: 'Plano',
+    cuerpo: `<label>Título<input type="text" name="titulo" value="${esc(S.plan.titulo)}"></label>
+      <div class="grid2"><label>Lugar<input type="text" name="lugar" value="${esc(S.plan.lugar)}"></label><label>Mando o autor<input type="text" name="autor" value="${esc(S.plan.autor)}"></label></div>
+      <label>Situación nº<input type="number" name="sitac" min="1" value="${S.plan.sitac}"></label>
+      <div class="grid2"><button type="button" class="b2" data-x="sit">Nueva situación (copia)</button><button type="button" class="b2" data-x="nuevo">Plano nuevo en blanco</button>
+      <button type="button" class="b2" data-x="geojson">Exportar GeoJSON</button><button type="button" class="b2" data-x="kml">Exportar KML (Google Earth)</button>
+      <button type="button" class="b2" data-x="imp">Importar GeoJSON</button></div><input type="file" id="fImp" accept=".geojson,.json,application/json" hidden>
+      <div><div class="nota" style="margin-bottom:6px">Planos en este dispositivo</div><div class="lista" id="lPlanes">${filas()}</div></div>
+      <p class="nota">Pizarra táctica v${VERSION} · todo se guarda solo en este dispositivo.</p>`,
+    botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }],
+    alAbrir: form => {
+      const datos = () => { S.plan.titulo = form.titulo.value.trim() || 'Plano táctico'; S.plan.lugar = form.lugar.value.trim(); S.plan.autor = form.autor.value.trim(); S.plan.sitac = Math.max(1, parseInt(form.sitac.value, 10) || 1); };
+      form.onsubmit = ev => { ev.preventDefault(); if (ev.submitter && ev.submitter.value === 'ok') { datos(); guardar(); ui(); } form.cerrar({ v: 'x' }); };
+      form.onclick = async ev => {
+        const x = ev.target.closest('[data-x]'), ab = ev.target.closest('[data-ab]'), bo = ev.target.closest('[data-bo]');
+        if (x) {
+          const k = x.dataset.x;
+          if (k === 'sit') { datos(); guardarYa(); abrirPlan(Object.assign(clone(S.plan), { id: uid(), sitac: S.plan.sitac + 1, creado: Date.now() })); form.cerrar({}); return toast(`Situación ${S.plan.sitac} creada a partir de la anterior`); }
+          if (k === 'nuevo') { datos(); guardarYa(); abrirPlan(planNuevo()); form.cerrar({}); return toast('Plano nuevo'); }
+          if (k === 'geojson') { datos(); return entregar(new Blob([JSON.stringify(aGeoJSON(), null, 1)], { type: 'application/geo+json' }), nombreFichero('geojson')); }
+          if (k === 'kml') { datos(); return entregar(new Blob([aKML()], { type: 'application/vnd.google-earth.kml+xml' }), nombreFichero('kml')); }
+          if (k === 'imp') return form.querySelector('#fImp').click();
+        }
+        if (ab) { datos(); guardarYa(); abrirPlan(planes()[ab.dataset.ab]); form.cerrar({}); return; }
+        if (bo) {
+          if (bo.dataset.ok !== '1') { bo.dataset.ok = '1'; bo.textContent = '¿Borrar?'; return; }
+          const p = planes(); delete p[bo.dataset.bo]; LS.set('planes', p); form.querySelector('#lPlanes').innerHTML = filas();
+        }
+      };
+      form.querySelector('#fImp').onchange = async ev => {
+        const fi = ev.target.files[0]; if (!fi) return;
+        try { const js = JSON.parse(await fi.text()); importar(js); form.cerrar({}); }
+        catch (err) { toast('El fichero no es un GeoJSON válido'); }
+      };
+    }
+  });
+};
+function guardarYa() { clearTimeout(tGuardar); S.plan.vista = { c: map.getCenter().toArray(), z: map.getZoom(), b: map.getBearing(), p: map.getPitch() }; S.plan.mod = Date.now(); const p = planes(); p[S.plan.id] = S.plan; LS.set('planes', p); }
+function abrirPlan(p) {
+  S.plan = p; S.hist = []; S.redo = []; seleccionar(null); cancelarDibujo();
+  if (p.vista) map.jumpTo({ center: p.vista.c, zoom: p.vista.z, bearing: p.vista.b, pitch: p.vista.p });
+  guardarYa(); LS.set('actual', p.id); render(); ui();
+}
+const nombreFichero = ext => `${(S.plan.titulo || 'plano').replace(/[^\wáéíóúñü\- ]/gi, '').trim().replace(/\s+/g, '_')}_sit${S.plan.sitac}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.${ext}`;
+function aGeoJSON() {
+  const meta = { titulo: S.plan.titulo, lugar: S.plan.lugar, autor: S.plan.autor, sitac: S.plan.sitac };
+  return {
+    type: 'FeatureCollection', pizarra: { version: 1, plan: meta },
+    features: S.plan.features.map(f => {
+      const geom = f.t === 'lin' ? { type: 'LineString', coordinates: f.cs } : f.t === 'pol' ? { type: 'Polygon', coordinates: [[...f.cs, f.cs[0]]] } : { type: 'Point', coordinates: f.c };
+      const nombre = f.t === 'sym' ? findSym(f.cat, f.sid).nombre : f.t === 'txt' ? f.txt : f.t === 'pol' ? f.nombre : (f.flecha ? 'Flecha' : 'Línea');
+      return { type: 'Feature', geometry: geom, properties: { tipo: f.t, nombre, etiqueta: f.etq || '', medios: f.medios || '', color: f.color || '', simbologia: f.cat || '', _m: f } };
+    })
+  };
+}
+function importar(js) {
+  if (!js || !Array.isArray(js.features)) throw new Error('no');
+  const fs = js.features.map(x => x.properties && x.properties._m).filter(Boolean);
+  if (!fs.length) return toast('Solo se pueden importar planos exportados desde esta pizarra');
+  const meta = (js.pizarra && js.pizarra.plan) || {};
+  guardarYa();
+  abrirPlan(planNuevo({ titulo: meta.titulo || 'Plano importado', lugar: meta.lugar || '', autor: meta.autor || '', sitac: meta.sitac || 1, features: fs.map(f => Object.assign(f, { id: uid() })), vista: null }));
+  const b = new maplibregl.LngLatBounds();
+  fs.forEach(f => (f.cs || [f.c]).forEach(c => b.extend(c)));
+  if (!b.isEmpty()) map.fitBounds(b, { padding: 120, maxZoom: 17 });
+  toast(`Importados ${fs.length} elementos`);
+}
+const kcol = (hex, al) => { const h = (hex || '#ffffff').slice(1); return al + h.slice(4, 6) + h.slice(2, 4) + h.slice(0, 2); };
+const xesc = s => String(s ?? '').replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+function aKML() {
+  const cs = a => a.map(c => `${c[0]},${c[1]},0`).join(' ');
+  const pm = S.plan.features.map(f => {
+    if (f.t === 'sym') { const d = findSym(f.cat, f.sid); return `<Placemark><name>${xesc(d.nombre + (f.etq ? ' · ' + f.etq : ''))}</name><description>${xesc(CAT[f.cat] ? CAT[f.cat].largo : f.cat)}</description><Point><coordinates>${cs([f.c])}</coordinates></Point></Placemark>`; }
+    if (f.t === 'txt') return `<Placemark><name>${xesc(f.txt)}</name><Point><coordinates>${cs([f.c])}</coordinates></Point></Placemark>`;
+    if (f.t === 'lin') return `<Placemark><name>${f.flecha ? 'Flecha' : 'Línea'}</name><Style><LineStyle><color>${kcol(f.color, 'ff')}</color><width>${f.w}</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${cs(f.cs)}</coordinates></LineString></Placemark>`;
+    return `<Placemark><name>${xesc(f.nombre)}</name><description>${xesc(f.medios)}</description><Style><LineStyle><color>${kcol(f.color, 'ff')}</color><width>3</width></LineStyle><PolyStyle><color>${kcol(f.color, '55')}</color></PolyStyle></Style><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${cs([...f.cs, f.cs[0]])}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
+  }).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xesc(S.plan.titulo + ' · Situación ' + S.plan.sitac)}</name><description>${xesc((S.plan.lugar || '') + ' · ' + new Date().toLocaleString('es-ES'))}</description>\n${pm}\n</Document></kml>`;
+}
+async function entregar(blob, nombre, texto) {
+  const file = new File([blob], nombre, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: nombre, text: texto || '' }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  toast('Descargado: ' + nombre);
+}
+
+/* ---------- compartir PNG ---------- */
+async function lugarAuto() {
+  const c = map.getCenter();
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=14&accept-language=es&lat=${c.lat}&lon=${c.lng}`);
+    const a = (await r.json()).address || {};
+    return [a.hamlet || a.village || a.suburb || a.town || a.city || '', a.municipality || a.city || a.town || a.county || ''].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+  } catch (e) { return ''; }
+}
+const ahoraLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+$('#bShare').onclick = () => {
+  modal({
+    titulo: 'Compartir imagen del plano',
+    cuerpo: `<label>Título<input type="text" name="titulo" value="${esc(S.plan.titulo)}"></label>
+      <div class="grid2"><label>Lugar<input type="text" name="lugar" id="iLugar" value="${esc(S.plan.lugar)}" placeholder="Buscando…"></label><label>Mando o autor<input type="text" name="autor" value="${esc(S.plan.autor)}"></label></div>
+      <div class="grid2"><label>Fecha y hora<input type="datetime-local" name="fh" value="${ahoraLocal()}"></label><label>Situación nº<input type="number" name="sitac" min="1" value="${S.plan.sitac}"></label></div>
+      <label class="chk"><input type="checkbox" name="leyenda" checked>Incluir leyenda</label>
+      <p class="nota">Sale la imagen de lo que ves ahora en pantalla, con la cartela, la escala, el norte y la leyenda.</p>`,
+    botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Descargar', v: 'desc' }, { t: 'Compartir', v: 'ok', cls: 'pri' }],
+    alAbrir: async form => { if (!S.plan.lugar) { const l = await lugarAuto(); if (form.isConnected && !form.lugar.value) form.lugar.value = l; } }
+  }).then(async r => {
+    if (r.v === 'cancel') return;
+    const d = r.data;
+    S.plan.titulo = d.titulo.trim() || 'Plano táctico'; S.plan.lugar = d.lugar.trim(); S.plan.autor = d.autor.trim(); S.plan.sitac = Math.max(1, parseInt(d.sitac, 10) || 1);
+    guardar(); ui();
+    toast('Generando imagen…');
+    try {
+      const blob = await hacerPNG({ fh: d.fh ? new Date(d.fh) : new Date(), leyenda: !!d.leyenda });
+      const nombre = nombreFichero('png');
+      if (r.v === 'desc') { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); toast('Imagen descargada'); }
+      else await entregar(blob, nombre, `${S.plan.titulo} · Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}`);
+    } catch (e) { console.error(e); toast('No se pudo generar la imagen'); }
+  });
+};
+
+function escalaNice(m) { const e = 10 ** Math.floor(Math.log10(m)), f = m / e; return (f >= 5 ? 5 : f >= 2 ? 2 : 1) * e; }
+async function hacerPNG(o) {
+  const selAntes = S.sel; seleccionar(null);
+  await new Promise(r => setTimeout(r, 150));
+  if (!map.loaded()) await new Promise(r => map.once('idle', r));
+  await new Promise(r => { map.once('render', r); map.triggerRepaint(); });
+  const mc = map.getCanvas(), W = mc.width, H = mc.height, k = W / mc.clientWidth;
+  const c = mk(W, H), x = c.getContext('2d');
+  x.drawImage(mc, 0, 0);
+  if (selAntes) seleccionar(selAntes);
+  const F = (peso, t) => `${peso} ${t * k}px system-ui,sans-serif`;
+  const caja = (bx, by, bw, bh) => { x.fillStyle = 'rgba(10,14,20,.86)'; x.beginPath(); x.roundRect ? x.roundRect(bx, by, bw, bh, 8 * k) : x.rect(bx, by, bw, bh); x.fill(); };
+  const pad = 12 * k;
+  // cartela
+  const fh = o.fh.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const lin = [[F(800, 20), S.plan.titulo || 'Plano táctico'], [F(500, 14), `Lugar: ${S.plan.lugar || '—'}`], [F(500, 14), `Fecha y hora: ${fh}`], [F(500, 14), `Situación nº ${S.plan.sitac}${S.plan.autor ? ' · ' + S.plan.autor : ''}`]];
+  let cw = 0; lin.forEach(([f, t]) => { x.font = f; cw = Math.max(cw, x.measureText(t).width); });
+  const ch = pad * 1.6 + 26 * k + 3 * 20 * k;
+  caja(pad, pad, cw + pad * 2, ch);
+  x.fillStyle = '#d7262b'; x.fillRect(pad, pad, 5 * k, ch);
+  x.textBaseline = 'top';
+  let yy = pad * 1.8;
+  lin.forEach(([f, t], i) => { x.font = f; x.fillStyle = i ? '#dfe6ee' : '#fff'; x.fillText(t, pad * 2.2, yy); yy += i ? 20 * k : 28 * k; });
+  // norte
+  const nx = W - 44 * k, ny = 46 * k, nr = 24 * k;
+  x.fillStyle = 'rgba(10,14,20,.86)'; x.beginPath(); x.arc(nx, ny, nr, 0, Math.PI * 2); x.fill();
+  x.save(); x.translate(nx, ny); x.rotate(-rad(map.getBearing()));
+  x.beginPath(); x.moveTo(0, -nr * 0.8); x.lineTo(nr * 0.38, nr * 0.35); x.lineTo(0, nr * 0.15); x.lineTo(-nr * 0.38, nr * 0.35); x.closePath(); x.fillStyle = '#d7262b'; x.fill();
+  x.font = F(800, 11); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('N', 0, nr * 0.62);
+  x.restore(); x.textAlign = 'left';
+  // pie
+  const ctr = map.getCenter().toArray();
+  const usados = [...new Set(S.plan.features.filter(f => f.cat).map(f => f.cat))].map(k2 => CAT[k2] ? CAT[k2].largo + (CAT[k2].provisional ? ' (provisional)' : '') : k2);
+  const pie = [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, `Pizarra táctica SEPA`].filter(Boolean).join('  ·  ');
+  const ph = 24 * k;
+  x.fillStyle = 'rgba(10,14,20,.9)'; x.fillRect(0, H - ph, W, ph);
+  x.font = F(500, 11.5); x.fillStyle = '#cfd8e3'; x.textBaseline = 'middle'; x.fillText(pie, pad, H - ph / 2, W - pad * 2);
+  // escala
+  const by = H - ph - 34 * k;
+  if (map.getPitch() < 5) {
+    const mpp = metrosPx(), m = escalaNice(mpp * 150), px = m / mpp * k;
+    caja(pad, by - 6 * k, px + 24 * k + 70 * k, 30 * k);
+    const sx = pad + 10 * k, sy = by + 10 * k;
+    for (let i = 0; i < 4; i++) { x.fillStyle = i % 2 ? '#fff' : '#111'; x.fillRect(sx + px * i / 4, sy, px / 4, 6 * k); }
+    x.strokeStyle = '#fff'; x.lineWidth = 1 * k; x.strokeRect(sx, sy, px, 6 * k);
+    x.font = F(700, 12); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(fmtD(m), sx + px + 10 * k, sy + 3 * k);
+  } else {
+    x.font = F(600, 12); const t = 'Vista inclinada: sin escala'; caja(pad, by - 6 * k, x.measureText(t).width + 20 * k, 30 * k); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(t, pad + 10 * k, by + 9 * k);
+  }
+  // leyenda
+  if (o.leyenda) {
+    const items = [], vistos = new Set();
+    S.plan.features.forEach(f => {
+      if (f.t === 'sym') { const key = f.cat + ':' + f.sid; if (vistos.has(key)) return; vistos.add(key); const d = findSym(f.cat, f.sid); items.push({ img: IMGC[imgSimbolo(f.cat, d)], t: d.nombre }); }
+      if (f.t === 'pol') items.push({ col: f.color, t: f.nombre + (f.medios ? ' — ' + f.medios.split('\n')[0] : '') });
+    });
+    if (items.length) {
+      const fil = Math.min(items.length, Math.floor((H - ph - 60 * k - (ch + pad * 2)) / (28 * k)));
+      const vis = items.slice(0, fil);
+      x.font = F(500, 13);
+      let lw = x.measureText('Leyenda').width;
+      vis.forEach(it => { lw = Math.max(lw, Math.min(x.measureText(it.t).width, 320 * k)); });
+      const bw = lw + 56 * k, bh = 34 * k + vis.length * 28 * k + (items.length > vis.length ? 18 * k : 0);
+      const bx = W - bw - pad, bty = H - ph - bh - pad;
+      caja(bx, bty, bw, bh);
+      x.font = F(800, 13); x.fillStyle = '#fff'; x.textBaseline = 'top'; x.fillText('Leyenda', bx + 12 * k, bty + 10 * k);
+      vis.forEach((it, i) => {
+        const iy = bty + 32 * k + i * 28 * k;
+        if (it.img) x.drawImage(it.img, bx + 10 * k, iy - 2 * k, 26 * k, 26 * k);
+        else { x.fillStyle = it.col; x.globalAlpha = 0.6; x.fillRect(bx + 12 * k, iy + 2 * k, 22 * k, 18 * k); x.globalAlpha = 1; x.strokeStyle = it.col; x.lineWidth = 2 * k; x.strokeRect(bx + 12 * k, iy + 2 * k, 22 * k, 18 * k); }
+        x.font = F(500, 13); x.fillStyle = '#e8eef4'; x.textBaseline = 'middle'; x.fillText(it.t, bx + 44 * k, iy + 11 * k, 320 * k);
+      });
+      if (items.length > vis.length) { x.font = F(500, 11); x.fillStyle = '#93a4b6'; x.fillText(`… y ${items.length - vis.length} más`, bx + 12 * k, bty + bh - 12 * k); }
+    }
+  }
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/png'));
+}
+
+/* ---------- arranque ---------- */
+construirCategorias(); ui();
+let wake = null;
+async function pedirWake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pedirWake(); else guardarYa(); });
+document.addEventListener('pointerdown', function primero() { pedirWake(); document.removeEventListener('pointerdown', primero); });
+window.addEventListener('pagehide', () => { try { guardarYa(); } catch (e) { /* nada */ } });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+window.PIZARRA = { S, map, UTM, area, largo };
+})();
