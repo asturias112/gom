@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.6';
+const VERSION = '0.7';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -78,7 +78,7 @@ function rumbo(a, b) {
 const centro = cs => { let x = 0, y = 0; cs.forEach(c => { x += c[0]; y += c[1]; }); return [x / cs.length, y / cs.length]; };
 const nf = (v, d) => v.toLocaleString('es-ES', { maximumFractionDigits: d, minimumFractionDigits: 0 });
 const fmtD = m => m < 1000 ? `${Math.round(m)} m` : `${nf(m / 1000, 2)} km`;
-const fmtA = m2 => m2 < 10000 ? `${nf(Math.round(m2), 0)} m²` : `${nf(m2 / 1e4, 2)} ha`;
+const fmtA = m2 => `${nf(m2 / 1e4, m2 < 1e4 ? 3 : m2 < 1e6 ? 2 : 1)} ha`;
 
 /* UTM huso 30, ETRS89 (GRS80) */
 const UTM = (() => {
@@ -398,7 +398,7 @@ function render() {
       }
     } else if (f.t === 'pol') {
       pol.push(G([[...f.cs, f.cs[0]]], { fid: f.id, color: f.color }));
-      const lineas = [f.nombre || 'Sector'];
+      const lineas = [`${f.nombre || 'Sector'} · ${fmtA(area(f.cs))}`];
       if (f.medios) lineas.push(...f.medios.split('\n').filter(Boolean));
       pt.push(P(centro(f.cs), { fid: f.id, k: 'plab', img: imgEtiqueta(lineas, f.color, false) }));
     }
@@ -831,20 +831,50 @@ function textoCatastro(R) {
   return l.join(' · ');
 }
 
+/* ---------- relieve del punto (MDT de Terrain Tiles, ~30 m, aproximado) ---------- */
+const DEMZ = 14, demCache = {};
+function demTesela(x, y) {
+  const k = x + '/' + y;
+  if (!demCache[k]) demCache[k] = new Promise((res, rej) => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { const c = mk(256, 256), cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); res(cx.getImageData(0, 0, 256, 256).data); };
+    im.onerror = () => { delete demCache[k]; rej(new Error('mdt')); };
+    im.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${DEMZ}/${x}/${y}.png`;
+  });
+  return demCache[k];
+}
+function aMundo(lng, lat) { const n = 256 * 2 ** DEMZ, s = Math.sin(rad(lat)); return [(lng + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n]; }
+async function cota(wx, wy) {
+  const tx = Math.floor(wx / 256), ty = Math.floor(wy / 256), d = await demTesela(tx, ty);
+  const i = (Math.floor(wy - ty * 256) * 256 + Math.floor(wx - tx * 256)) * 4;
+  return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+}
+async function relieveEn(c) {
+  const [wx, wy] = aMundo(c[0], c[1]), d = 3;
+  const [z0, zE, zW, zN, zS] = await Promise.all([cota(wx, wy), cota(wx + d, wy), cota(wx - d, wy), cota(wx, wy - d), cota(wx, wy + d)]);
+  const mpx = 40075016.686 * Math.cos(rad(c[1])) / (256 * 2 ** DEMZ);
+  const gx = (zE - zW) / (2 * d * mpx), gy = (zN - zS) / (2 * d * mpx);
+  const pct = Math.hypot(gx, gy) * 100, grados = Math.atan(pct / 100) * 180 / Math.PI;
+  const orient = (Math.atan2(-gx, -gy) * 180 / Math.PI + 360) % 360;
+  return { z: z0, pct, grados, orient: pct < 3 ? null : orient };
+}
+const textoRelieve = r => !r ? '' : `Altitud ${Math.round(r.z)} m · pendiente ${Math.round(r.pct)} % (${Math.round(r.grados)}°) · ${r.orient == null ? 'terreno llano' : 'ladera orientada al ' + cardinal(r.orient)}`;
+
 let coordAct = 0;
 async function verCoordenadas(c) {
   const el = $('#coordpanel'), yo = ++coordAct;
   const vt = vientoTexto(c);
-  let dirAct = null, cat = undefined;
+  let dirAct = null, cat = undefined, rel = undefined;
   const pintar = () => {
     const dir = dirAct;
     const lineas = [dir === null ? 'Buscando dirección…' : (dir || 'Sin dirección cercana'), `ETRS89 UTM 30N: ${fmtUTM(c)}`, `WGS84: ${c[1].toFixed(6)}, ${c[0].toFixed(6)}`];
+    lineas.push(rel === undefined ? 'Calculando relieve…' : rel === null ? 'Relieve no disponible' : textoRelieve(rel));
     if (vt) lineas.push(vt);
     lineas.push(cat === undefined ? 'Consultando Catastro…' : cat === null ? 'Catastro no responde desde la web' : textoCatastro(cat));
     el.innerHTML = `<span class="tit" style="white-space:normal;text-align:left">${lineas.map((l, i) => i ? esc(l) : `<b>${esc(l)}</b>`).join('<br>')}</span>
       <button class="btn pri" data-a="compartir">${ico('share')}Compartir</button><a class="btn" data-a="nav" href="${enlaceMaps(c)}" target="_blank" rel="noopener">${ico('map')}Google Maps</a>
       <button class="btn" data-a="copiar">${ico('copy')}Copiar</button>${cat && cat.ficha ? `<a class="btn" href="${cat.ficha}" target="_blank" rel="noopener">${ico('tag')}Ficha Catastro</a><a class="btn" href="${cat.plano}" target="_blank" rel="noopener">${ico('map')}Plano</a>` : ''}<button class="btn" data-a="cerrar">${ico('x')}</button>`;
-    const tc = cat && !cat.sin ? textoCatastro(cat) : '';
+    const tc = [rel ? textoRelieve(rel) : '', cat && !cat.sin ? textoCatastro(cat) : ''].filter(Boolean).join('\n');
     el.dataset.txt = `📍 ${dir || 'Punto'}\nETRS89 UTM 30N: ${fmtUTM(c)}\nWGS84: ${c[1].toFixed(6)}, ${c[0].toFixed(6)}${vt ? '\n' + vt : ''}${tc ? '\n' + tc : ''}\n${enlaceMaps(c)}`;
   };
   pintar(); el.classList.remove('hidden');
@@ -862,6 +892,7 @@ async function verCoordenadas(c) {
   const vivo = () => yo === coordAct && !el.classList.contains('hidden');
   direccionEn(c).then(d => { dirAct = d; if (vivo()) pintar(); });
   catastroEn(c).then(r => { cat = r; }, () => { cat = null; }).then(() => { if (vivo()) pintar(); });
+  relieveEn(c).then(r => { rel = r; }, () => { rel = null; }).then(() => { if (vivo()) pintar(); });
 }
 
 /* ---------- ubicación, 3D ---------- */
@@ -1088,8 +1119,9 @@ function aGeoJSON() {
     type: 'FeatureCollection', pizarra: { version: 1, plan: meta },
     features: S.plan.features.map(f => {
       const geom = f.t === 'zona' ? { type: 'Polygon', coordinates: [circulo(f.c, f.r, 96)] } : f.t === 'lin' ? { type: 'LineString', coordinates: f.cs } : f.t === 'pol' ? { type: 'Polygon', coordinates: [[...f.cs, f.cs[0]]] } : { type: 'Point', coordinates: f.c };
+      const ha = f.t === 'pol' ? +(area(f.cs) / 1e4).toFixed(3) : f.t === 'zona' ? +(Math.PI * f.r * f.r / 1e4).toFixed(3) : null;
       const nombre = f.t === 'zona' ? `${TIPOZ[f.tipo]} ${f.r} m${f.titulo ? ' · ' + f.titulo : ''}` : f.t === 'sym' ? findSym(f.cat, f.sid).nombre : f.t === 'txt' ? f.txt : f.t === 'pol' ? f.nombre : (f.flecha ? 'Flecha' : 'Línea');
-      return { type: 'Feature', geometry: geom, properties: { tipo: f.t, nombre, etiqueta: f.etq || '', medios: f.medios || '', color: f.color || '', simbologia: f.cat || '', _m: f } };
+      return { type: 'Feature', geometry: geom, properties: { tipo: f.t, nombre, hectareas: ha, etiqueta: f.etq || '', medios: f.medios || '', color: f.color || '', simbologia: f.cat || '', _m: f } };
     })
   };
 }
@@ -1222,7 +1254,7 @@ async function hacerPNG(o) {
     S.plan.features.forEach(f => {
       if (f.t === 'sym') { const key = f.cat + ':' + f.sid; if (vistos.has(key)) return; vistos.add(key); const d = findSym(f.cat, f.sid); items.push({ img: IMGC[imgSimbolo(f.cat, d)], t: d.nombre }); }
       if (f.t === 'zona') items.push({ col: f.color, t: `${TIPOZ[f.tipo]} ${fmtD(f.r)}${f.titulo ? ' — ' + f.titulo : ''}` });
-      if (f.t === 'pol') items.push({ col: f.color, t: f.nombre + (f.medios ? ' — ' + f.medios.split('\n')[0] : '') });
+      if (f.t === 'pol') items.push({ col: f.color, t: f.nombre + ' · ' + fmtA(area(f.cs)) + (f.medios ? ' — ' + f.medios.split('\n')[0] : '') });
     });
     if (items.length) {
       const fil = Math.min(items.length, Math.floor((H - ph - 60 * k - (ch + pad * 2)) / (28 * k)));
