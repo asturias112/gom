@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.1';
+const VERSION = '0.2';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -744,35 +744,91 @@ $('#b3d').onclick = () => {
 
 /* ---------- buscar ---------- */
 function leerCoordenadas(q) {
-  const n = q.replace(/[^\d.,\-\s]/g, ' ').trim().split(/[\s,;]+/).map(Number).filter(v => !isNaN(v));
-  if (n.length !== 2) return null;
-  const [a, b] = n;
-  if (Math.abs(a) <= 90 && Math.abs(b) <= 180) return Math.abs(a) > 30 ? [b, a] : [a, b];
-  if (a > 100000 && b > 3000000) return UTM.inv(a, b);
+  const t = q.trim();
+  let m = t.match(/^(-?\d{1,3}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)$/) || t.match(/^(-?\d{1,3},\d+)\s*[;\s]\s*(-?\d{1,3},\d+)$/);
+  if (m) {
+    const a = +m[1].replace(',', '.'), b = +m[2].replace(',', '.');
+    if (Math.abs(a) <= 90 && Math.abs(b) <= 180) return Math.abs(a) > 30 ? [b, a] : [a, b];
+  }
+  m = t.replace(/[xy:=]/gi, ' ').match(/^\s*(\d{6}(?:[.,]\d+)?)\s*[,;\s]\s*(\d{7}(?:[.,]\d+)?)\s*$/);
+  if (m) return UTM.inv(+m[1].replace(',', '.'), +m[2].replace(',', '.'));
   return null;
+}
+const CC = 'https://www.cartociudad.es/geocoder/api/geocoder/';
+const TIPOS = { portal: 'Dirección / PK', callejero: 'Calle', carreteras: 'Carretera', poblacion: 'Población', toponimo: 'Topónimo', municipio: 'Concejo', Codpost: 'Código postal', refcatastral: 'Ref. catastral', expendeduria: 'Estanco', ngbe: 'Topónimo' };
+const ZOOM = { portal: 18, callejero: 17, refcatastral: 18, poblacion: 15, toponimo: 15, ngbe: 15, carreteras: 13, municipio: 12, Codpost: 13 };
+function jsonp(url) {
+  return new Promise((res, rej) => {
+    const cb = 'cc' + uid().replace(/\W/g, ''), s = document.createElement('script');
+    const fin = () => { clearTimeout(t); delete window[cb]; s.remove(); };
+    const t = setTimeout(() => { fin(); rej(new Error('timeout')); }, 9000);
+    window[cb] = d => { fin(); res(d); };
+    s.onerror = () => { fin(); rej(new Error('jsonp')); };
+    s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
+    document.head.appendChild(s);
+  });
+}
+async function ccPedir(metodo, qs) {
+  try { const r = await fetch(CC + metodo + '?' + qs); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  catch (e) { return jsonp(CC + metodo + 'Jsonp?' + qs); }
+}
+async function buscarCartoCiudad(q) {
+  const js = await ccPedir('candidates', `q=${encodeURIComponent(q)}&limit=15&provincia_filter=Asturias`);
+  const arr = Array.isArray(js) ? js : [];
+  const ast = c => /asturias/i.test((c.province || '') + (c.comunidadAutonoma || '')) ? 0 : 1;
+  const esPK = c => c.type === 'portal' && !c.tip_via && /^[A-Z]{1,4}-?\d/i.test(c.address || '');
+  return arr.sort((a, b) => ast(a) - ast(b)).map(c => ({
+    fuente: 'cc', c,
+    tipo: esPK(c) ? 'Punto kilométrico' : c.type === 'portal' ? 'Dirección' : (TIPOS[c.type] || c.type || ''),
+    nombre: [c.tip_via, c.address, c.portalNumber ? (esPK(c) ? 'PK ' : '') + c.portalNumber : ''].filter(Boolean).join(' '),
+    sitio: [c.poblacion, c.muni].filter((v, i, a) => v && a.indexOf(v) === i).join(', ') + (ast(c) ? ` (${c.province || ''})` : '')
+  }));
+}
+async function coordCartoCiudad(c) {
+  if (c.lat && c.lng) return [+c.lng, +c.lat];
+  const qs = `q=${encodeURIComponent(c.address || '')}&type=${encodeURIComponent(c.type || '')}&tip_via=${encodeURIComponent(c.tip_via || '')}&id=${encodeURIComponent(c.id || '')}&portal=${encodeURIComponent(c.portalNumber || '')}`;
+  const r = await ccPedir('find', qs);
+  if (r && r.lat && r.lng) return [+r.lng, +r.lat];
+  const m = r && r.geom && String(r.geom).match(/-?\d+\.\d+\s+-?\d+\.\d+/);
+  if (m) { const [x, y] = m[0].split(/\s+/).map(Number); return [x, y]; }
+  throw new Error('sin coordenadas');
+}
+async function buscarNominatim(q) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=es&accept-language=es&viewbox=-7.2,43.75,-4.4,42.85&q=${encodeURIComponent(q)}`);
+  return (await r.json()).map(x => ({ fuente: 'osm', c: [+x.lon, +x.lat], tipo: 'OSM', nombre: x.display_name.split(',')[0], sitio: x.display_name.split(',').slice(1, 3).join(',') }));
 }
 $('#bBuscar').onclick = () => {
   modal({
-    titulo: 'Buscar lugar o coordenadas',
-    cuerpo: `<label>Lugar, o coordenadas (43.36, -5.85 · UTM 30N: 268500 4804000)<input type="text" name="q" enterkeyhint="search"></label><div class="lista" id="resBus"></div>`,
+    titulo: 'Buscar',
+    cuerpo: `<label>Pueblo, calle y número, topónimo, carretera y PK, referencia catastral o coordenadas<input type="text" name="q" enterkeyhint="search" placeholder="Luarca · Calle Uría 10, Oviedo · AS-17 22 · 43.36, -5.85"></label>
+      <div class="lista" id="resBus"></div><p class="nota">Direcciones, PK, topónimos y catastro: CartoCiudad (IGN · CNIG).</p>`,
     botones: [{ t: 'Cerrar', v: 'cancel' }, { t: 'Buscar', v: 'ok', cls: 'pri' }],
     alAbrir: form => {
       setTimeout(() => form.q.focus(), 60);
+      let res = [];
+      const lista = form.querySelector('#resBus');
+      const pintar = () => {
+        lista.innerHTML = res.length ? res.map((x, i) => `<div class="fila"><span class="t"><b>${esc(x.nombre)}</b><br><small>${esc(x.tipo)}${x.sitio ? ' · ' + esc(x.sitio) : ''}</small></span><button type="button" class="b2" data-i="${i}">Ir</button></div>`).join('') : '<p class="nota">Sin resultados</p>';
+      };
+      lista.onclick = async e2 => {
+        const b = e2.target.closest('[data-i]'); if (!b) return;
+        const x = res[+b.dataset.i];
+        try {
+          const c = x.fuente === 'cc' ? await coordCartoCiudad(x.c) : x.c;
+          form.cerrar({ v: 'ok' });
+          irA(c, x.fuente === 'cc' ? (ZOOM[x.c.type] || 16) : 15, x.fuente === 'cc' && /portal|refcatastral/.test(x.c.type || ''));
+        } catch (err) { toast('No se pudo situar ese resultado'); }
+      };
       form.onsubmit = async ev => {
         ev.preventDefault();
         if (ev.submitter && ev.submitter.value === 'cancel') return form.cerrar({ v: 'cancel' });
         const q = form.q.value.trim(); if (!q) return;
         const c = leerCoordenadas(q);
         if (c) { form.cerrar({ v: 'ok' }); return irA(c, 16, true); }
-        const res = form.querySelector('#resBus');
-        res.innerHTML = '<p class="nota">Buscando…</p>';
-        try {
-          const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=es&accept-language=es&viewbox=-7.2,43.75,-4.4,42.85&q=${encodeURIComponent(q)}`);
-          const js = await r.json();
-          if (!js.length) { res.innerHTML = '<p class="nota">Sin resultados</p>'; return; }
-          res.innerHTML = js.map((x, i) => `<div class="fila"><span class="t">${esc(x.display_name)}</span><button type="button" class="b2" data-i="${i}">Ir</button></div>`).join('');
-          res.onclick = e2 => { const b = e2.target.closest('[data-i]'); if (!b) return; const x = js[+b.dataset.i]; form.cerrar({ v: 'ok' }); irA([+x.lon, +x.lat], 15, false); };
-        } catch (err) { res.innerHTML = '<p class="nota">No se pudo buscar (sin conexión)</p>'; }
+        lista.innerHTML = '<p class="nota">Buscando…</p>';
+        try { res = await buscarCartoCiudad(q); } catch (err) { res = []; }
+        if (!res.length) { try { res = await buscarNominatim(q); } catch (err) { res = []; } }
+        pintar();
       };
     }
   });
