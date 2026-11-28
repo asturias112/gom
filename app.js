@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.3';
+const VERSION = '0.4';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -750,7 +750,8 @@ map.on('contextmenu', e => verCoordenadas(e.lngLat.toArray()));
 
 function verCoordenadas(c) {
   const el = $('#coordpanel');
-  const txt = `ETRS89 UTM 30N: ${fmtUTM(c)} · ${c[1].toFixed(5)}, ${c[0].toFixed(5)}`;
+  const vt = vientoTexto(c);
+  const txt = `ETRS89 UTM 30N: ${fmtUTM(c)} · ${c[1].toFixed(5)}, ${c[0].toFixed(5)}${vt ? ' · ' + vt : ''}`;
   el.innerHTML = `<span class="tit">${esc(txt)}</span><button class="btn" data-a="copiar">${ico('copy')}Copiar</button><button class="btn" data-a="cerrar">${ico('x')}</button>`;
   el.classList.remove('hidden');
   el.onclick = async e => {
@@ -896,6 +897,7 @@ $('#bCapas').onclick = () => {
   modal({
     titulo: 'Capas',
     cuerpo: `<label class="chk"><input type="checkbox" id="cRej" ${S.rejilla ? 'checked' : ''}>Rejilla UTM (ETRS89 · huso 30)</label>
+      <label class="chk"><input type="checkbox" id="cViento" ${V.on ? 'checked' : ''}>Viento animado (modelo Open-Meteo, orientativo)</label>
       <div><div class="nota" style="margin-bottom:6px">Capas WMS</div><div class="lista" id="lWms">${lista()}</div></div>
       <div><div class="nota" style="margin-bottom:6px">Añadir</div><div class="lista">${PRESETS.map((p, i) => `<div class="fila"><span class="t">${esc(p.nombre)}</span><button type="button" class="b2" data-p="${i}">Añadir</button></div>`).join('')}</div></div>
       <div class="grid2"><label>URL del WMS<input type="url" name="url" placeholder="https://…/wms"></label><label>Nombre de la capa<input type="text" name="capa"></label></div>
@@ -906,6 +908,7 @@ $('#bCapas').onclick = () => {
       const refrescar = () => { form.querySelector('#lWms').innerHTML = lista(); LS.set('wms', S.wms); };
       const nueva = w => { w.id = uid(); w.on = true; S.wms.push(w); anadirWMSCapa(w); refrescar(); };
       form.querySelector('#cRej').onchange = ev => { S.rejilla = ev.target.checked; pintarRejilla(); };
+      form.querySelector('#cViento').onchange = ev => ponerViento(ev.target.checked);
       form.onclick = ev => {
         const p = ev.target.closest('[data-p]'); if (p) return nueva(Object.assign({}, PRESETS[+p.dataset.p]));
         const d = ev.target.closest('[data-del]');
@@ -1066,6 +1069,8 @@ async function hacerPNG(o) {
   const mc = map.getCanvas(), W = mc.width, H = mc.height, k = W / mc.clientWidth;
   const c = mk(W, H), x = c.getContext('2d');
   x.drawImage(mc, 0, 0);
+  const conViento = V.on && V.datos && V.cv && map.getPitch() <= 10;
+  if (conViento) x.drawImage(V.cv, 0, 0, W, H);
   if (selAntes) seleccionar(selAntes);
   const F = (peso, t) => `${peso} ${t * k}px system-ui,sans-serif`;
   const caja = (bx, by, bw, bh) => { x.fillStyle = 'rgba(10,14,20,.86)'; x.beginPath(); x.roundRect ? x.roundRect(bx, by, bw, bh, 8 * k) : x.rect(bx, by, bw, bh); x.fill(); };
@@ -1090,7 +1095,7 @@ async function hacerPNG(o) {
   // pie
   const ctr = map.getCenter().toArray();
   const usados = [...new Set(S.plan.features.filter(f => f.cat).map(f => f.cat))].map(k2 => CAT[k2] ? CAT[k2].largo + (CAT[k2].provisional ? ' (provisional)' : '') : k2);
-  const pie = [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, `Pizarra táctica SEPA`].filter(Boolean).join('  ·  ');
+  const pie = [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, conViento ? `viento modelo ${V.datos.dia} ${V.datos.hora} · Open-Meteo` : '', `Pizarra táctica SEPA`].filter(Boolean).join('  ·  ');
   const ph = 24 * k;
   x.fillStyle = 'rgba(10,14,20,.9)'; x.fillRect(0, H - ph, W, ph);
   x.font = F(500, 11.5); x.fillStyle = '#cfd8e3'; x.textBaseline = 'middle'; x.fillText(pie, pad, H - ph / 2, W - pad * 2);
@@ -1135,6 +1140,110 @@ async function hacerPNG(o) {
   }
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/png'));
 }
+
+
+/* ---------- viento animado (modelo Open-Meteo, orientativo) ---------- */
+const V = { on: false, datos: null, cv: null, ctx: null, parts: [], raf: 0, limpiar: false, ult: 0, reloj: 0, dpr: 1 };
+const PUNTOS16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+const cardinal = d => PUNTOS16[Math.round((((d % 360) + 360) % 360) / 22.5) % 16];
+const COLV = [[10, '#e0f7fa'], [20, '#80deea'], [30, '#ffee58'], [45, '#ffa726'], [60, '#ef5350'], [1e9, '#e040fb']];
+function vientoTam() { if (!V.cv) return; V.dpr = devicePixelRatio || 1; V.cv.width = Math.round(V.cv.clientWidth * V.dpr); V.cv.height = Math.round(V.cv.clientHeight * V.dpr); V.limpiar = true; }
+function vientoLienzo() {
+  if (V.cv) return;
+  const c = document.createElement('canvas');
+  c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:.8';
+  $('#map').appendChild(c); V.cv = c; V.ctx = c.getContext('2d'); vientoTam();
+  window.addEventListener('resize', vientoTam);
+}
+async function vientoCargar() {
+  const b = map.getBounds(), w = b.getWest(), e = b.getEast(), so = b.getSouth(), n = b.getNorth();
+  const mx = (e - w) * 0.2, my = (n - so) * 0.2, bb = [w - mx, so - my, e + mx, n + my];
+  const nx = 14, ny = 10, lats = [], lons = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { lons.push((bb[0] + (bb[2] - bb[0]) * i / (nx - 1)).toFixed(4)); lats.push((bb[1] + (bb[3] - bb[1]) * j / (ny - 1)).toFixed(4)); }
+  V.ult = Date.now();
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&timezone=Europe%2FMadrid`);
+  if (!r.ok) throw new Error(r.status);
+  let js = await r.json(); if (!Array.isArray(js)) js = [js];
+  const u = [], v = [], g = [];
+  js.forEach(o => { const c = o.current || {}, sp = +c.wind_speed_10m || 0, d = rad(+c.wind_direction_10m || 0); u.push(-sp * Math.sin(d)); v.push(-sp * Math.cos(d)); g.push(+c.wind_gusts_10m || 0); });
+  if (u.length !== nx * ny) throw new Error('rejilla incompleta');
+  const t = String((js[0].current || {}).time || '');
+  V.datos = { bb, nx, ny, u, v, g, hora: t.slice(11, 16), dia: t.slice(8, 10) + '/' + t.slice(5, 7) };
+  vientoInfo();
+}
+function vientoEn(lng, lat) {
+  const d = V.datos; if (!d) return null;
+  const fx = Math.min(d.nx - 1.0001, Math.max(0, (lng - d.bb[0]) / (d.bb[2] - d.bb[0]) * (d.nx - 1)));
+  const fy = Math.min(d.ny - 1.0001, Math.max(0, (lat - d.bb[1]) / (d.bb[3] - d.bb[1]) * (d.ny - 1)));
+  const i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j, k = j * d.nx + i;
+  const at = arr => arr[k] * (1 - a) * (1 - b) + arr[k + 1] * a * (1 - b) + arr[k + d.nx] * (1 - a) * b + arr[k + d.nx + 1] * a * b;
+  const u = at(d.u), v = at(d.v);
+  return { u, v, g: at(d.g), sp: Math.hypot(u, v), de: (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360 };
+}
+const vientoTexto = c => { const w = V.on && vientoEn(c[0], c[1]); return w ? `Viento ${Math.round(w.sp)} km/h del ${cardinal(w.de)} (rachas ${Math.round(w.g)})` : ''; };
+function nuevaParticula(p) { p = p || {}; p.x = Math.random() * V.cv.width; p.y = Math.random() * V.cv.height; p.edad = Math.floor(Math.random() * 90); return p; }
+function vientoFrame() {
+  if (!V.on) return;
+  V.raf = requestAnimationFrame(vientoFrame);
+  const c = V.ctx, W = V.cv.width, H = V.cv.height, r = V.dpr;
+  if (!V.datos || map.getPitch() > 10) { c.clearRect(0, 0, W, H); return; }
+  if (V.limpiar) { c.clearRect(0, 0, W, H); V.limpiar = false; }
+  c.globalCompositeOperation = 'destination-in'; c.fillStyle = 'rgba(0,0,0,0.9)'; c.fillRect(0, 0, W, H);
+  c.globalCompositeOperation = 'source-over';
+  const objetivo = Math.min(1400, Math.round(W * H / (r * r) / 1700));
+  while (V.parts.length < objetivo) V.parts.push(nuevaParticula());
+  V.parts.length = objetivo;
+  const cubos = COLV.map(() => []);
+  for (const p of V.parts) {
+    if (p.edad++ > 100 || p.x < 0 || p.y < 0 || p.x > W || p.y > H) { nuevaParticula(p); p.edad = 0; continue; }
+    const ll = map.unproject([p.x / r, p.y / r]), w = vientoEn(ll.lng, ll.lat);
+    if (!w || w.sp < 0.5) { p.edad += 5; continue; }
+    const q = map.project([ll.lng + w.u / w.sp * 1e-4 / Math.cos(rad(ll.lat)), ll.lat + w.v / w.sp * 1e-4]);
+    let dx = q.x - p.x / r, dy = q.y - p.y / r; const m = Math.hypot(dx, dy) || 1;
+    const paso = (0.6 + w.sp * 0.07) * r; dx = dx / m * paso; dy = dy / m * paso;
+    cubos[COLV.findIndex(cv => w.sp < cv[0])].push(p.x, p.y, p.x + dx, p.y + dy);
+    p.x += dx; p.y += dy;
+  }
+  c.lineWidth = 1.7 * r; c.lineCap = 'round';
+  cubos.forEach((seg, i) => {
+    if (!seg.length) return;
+    c.strokeStyle = COLV[i][1]; c.beginPath();
+    for (let k = 0; k < seg.length; k += 4) { c.moveTo(seg[k], seg[k + 1]); c.lineTo(seg[k + 2], seg[k + 3]); }
+    c.stroke();
+  });
+}
+function vientoInfo() {
+  let el = $('#vientoInfo');
+  if (!el) { el = document.createElement('div'); el.id = 'vientoInfo'; document.body.appendChild(el); }
+  if (!V.on) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const esc2 = COLV.slice(0, 5).map((cv, i) => `<span style="background:${cv[1]}"></span>`).join('');
+  el.innerHTML = V.datos ? `<b>Viento a 10 m · modelo ${esc(V.datos.dia)} ${esc(V.datos.hora)}</b><div class="esc">${esc2}<span style="background:${COLV[5][1]}"></span></div><small>0 · 10 · 20 · 30 · 45 · 60+ km/h · Open-Meteo (CC BY 4.0) · orientativo</small>` : '<b>Cargando viento…</b>';
+}
+async function ponerViento(on) {
+  V.on = on;
+  clearInterval(V.reloj); cancelAnimationFrame(V.raf);
+  if (on) {
+    vientoLienzo(); vientoTam(); vientoInfo();
+    try { await vientoCargar(); }
+    catch (e) { V.on = false; vientoInfo(); return toast('No se pudo cargar el viento (sin conexión o servicio caído)'); }
+    vientoFrame();
+    V.reloj = setInterval(() => { if (V.on) vientoCargar().catch(() => {}); }, 30 * 60 * 1000);
+    if (map.getPitch() > 10) toast('El viento animado solo se ve con el mapa en plano');
+  } else if (V.cv) { V.ctx.clearRect(0, 0, V.cv.width, V.cv.height); V.parts = []; }
+  vientoInfo();
+}
+map.on('move', () => { if (V.on) V.limpiar = true; });
+let tViento = 0;
+map.on('moveend', () => {
+  if (!V.on || !V.datos) return;
+  const b = map.getBounds(), bb = V.datos.bb;
+  const fuera = b.getWest() < bb[0] || b.getEast() > bb[2] || b.getSouth() < bb[1] || b.getNorth() > bb[3];
+  const muyGrande = (b.getEast() - b.getWest()) < (bb[2] - bb[0]) / 6;
+  if (!fuera && !muyGrande) return;
+  clearTimeout(tViento);
+  tViento = setTimeout(() => vientoCargar().catch(() => {}), Math.max(800, 4000 - (Date.now() - V.ult)));
+});
 
 /* ---------- arranque ---------- */
 construirCategorias(); ui();
