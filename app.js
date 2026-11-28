@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.7';
+const VERSION = '0.8';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -47,6 +47,7 @@ const ICO = {
   zona: '<circle cx="12" cy="12" r="10" stroke="#ff3b30" stroke-width="2.4"/><path d="M12 6.8 17 15.6H7Z" stroke="#ffb300"/><path d="M12 10.4v2.4M12 14.1v.2" stroke="#ffb300"/>',
   wind: '<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  track: '<circle cx="5" cy="18" r="2.5"/><path d="M7.5 18H14a3.5 3.5 0 0 0 0-7h-4a3.5 3.5 0 0 1 0-7h7"/><circle cx="19" cy="4" r="2"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'
 };
 const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[n] || ''}</svg>`;
@@ -333,7 +334,7 @@ const poner = (src, fs) => { const s = map.getSource(src); if (s) s.setData({ ty
 map.on('load', () => {
   map.addSource('grid', { type: 'geojson', data: vacio() });
   map.addLayer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#ffffff', 'line-opacity': 0.55, 'line-width': 1 } });
-  ['f-zona', 'f-pol', 'f-lin', 'f-pt', 'sel', 'tmp', 'tmp-pt', 'gps'].forEach(s => map.addSource(s, { type: 'geojson', data: vacio() }));
+  ['f-zona', 'f-pol', 'f-lin', 'f-pt', 'sel', 'tmp', 'tmp-pt', 'trk', 'gps'].forEach(s => map.addSource(s, { type: 'geojson', data: vacio() }));
   map.addLayer({ id: 'zona-fill', type: 'fill', source: 'f-zona', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.2 } });
   map.addLayer({ id: 'zona-line', type: 'line', source: 'f-zona', filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!=', ['get', 'tipo'], 'conf']], paint: { 'line-color': ['get', 'color'], 'line-width': 3.5 } });
   map.addLayer({ id: 'zona-line-d', type: 'line', source: 'f-zona', filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'tipo'], 'conf']], paint: { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-dasharray': [3, 1.5] } });
@@ -354,6 +355,8 @@ map.on('load', () => {
   map.addLayer({ id: 'tmp-line', type: 'line', source: 'tmp', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'], 'line-dasharray': [2, 1.2] } });
   map.addLayer({ id: 'tmp-vert', type: 'circle', source: 'tmp-pt', filter: ['==', ['get', 'k'], 'v'], paint: { 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 3 } });
   map.addLayer({ id: 'tmp-lab', type: 'symbol', source: 'tmp-pt', filter: ['==', ['get', 'k'], 'lab'], layout: simb });
+  map.addLayer({ id: 'trk-halo', type: 'line', source: 'trk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.5)', 'line-width': 7 } });
+  map.addLayer({ id: 'trk', type: 'line', source: 'trk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#00e5ff', 'line-width': 4 } });
   map.addLayer({ id: 'gps-acc', type: 'fill', source: 'gps', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#2196f3', 'fill-opacity': 0.15, 'fill-outline-color': '#2196f3' } });
   map.addLayer({ id: 'gps-dot', type: 'circle', source: 'gps', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 8, 'circle-color': '#2196f3', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
   listo = true;
@@ -561,6 +564,7 @@ function panelSel() {
   let h = '';
   if (f.t === 'sym') h = `<span class="tit">${esc(findSym(f.cat, f.sid).nombre)}</span>${B('rotl', 'rotl', '')}${B('rotr', 'rotr', '')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}${B('etq', 'tag', 'Etiqueta')}`;
   else if (f.t === 'txt') h = `<span class="tit">Texto</span>${B('txt', 'edit', 'Editar')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}`;
+  else if (f.t === 'lin' && f.modo === 'trk') h = `<span class="tit">${esc(f.nombre || 'Track')} · ${fmtD(largo(f.cs))}</span>${B('gpx', 'share', 'GPX')}${B('color', 'edit', 'Color')}`;
   else if (f.t === 'lin') h = `<span class="tit">${f.flecha ? 'Flecha' : 'Línea'} · ${fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '')}`;
   else if (f.t === 'zona') h = `<span class="tit">${esc(TIPOZ[f.tipo] || 'Zona')} · radio ${fmtD(f.r)} · ${fmtA(Math.PI * f.r * f.r)}</span>${B('zona', 'edit', 'Editar zona')}`;
   else h = `<span class="tit">${esc(f.nombre || 'Sector')} · ${fmtA(area(f.cs))}</span>${B('sector', 'edit', 'Editar sector')}`;
@@ -577,6 +581,7 @@ $('#selpanel').onclick = async e => {
   if (a === 'menos' || a === 'mas') { commit(); f.size = Math.min(2.5, Math.max(0.5, (f.size || 1) + (a === 'mas' ? 0.25 : -0.25))); }
   if (a === 'wmenos' || a === 'wmas') { commit(); f.w = Math.min(16, Math.max(2, f.w + (a === 'wmas' ? 2 : -2))); }
   if (a === 'flecha') { commit(); f.flecha = !f.flecha; }
+  if (a === 'gpx') return entregar(new Blob([aGPX(f)], { type: 'application/gpx+xml' }), nombreFichero('gpx').replace('.gpx', '_track.gpx'));
   if (a === 'color') return popover(b, `<div class="row">${PALETA.map(c => `<button data-v="${c}" class="${c === f.color ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>`, v => { commit(); f.color = v; cambiado(); });
   if (a === 'etq') {
     const r = await modal({ titulo: 'Etiqueta del símbolo', cuerpo: `<label>Indicativo, dotación o nota<textarea name="etq" rows="2" placeholder="B1 Valdés · 5 efectivos">${esc(f.etq || '')}</textarea></label>`, botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }] });
@@ -1429,6 +1434,59 @@ map.on('moveend', () => {
   if (!fuera && !muyGrande) return;
   clearTimeout(tViento);
   tViento = setTimeout(() => vientoCargar().catch(() => {}), Math.max(800, 4000 - (Date.now() - V.ult)));
+});
+
+
+/* ---------- rastrear: track propio, solo en este dispositivo ---------- */
+const T = { watch: null, cs: LS.get('trkVivo', null), ts: LS.get('trkTs', []), t0: LS.get('trkT0', 0) };
+function pintarTrk() { if (listo) poner('trk', T.cs && T.cs.length > 1 ? [L(T.cs, {})] : []); }
+function etiquetaTrk() {
+  const b = $('#bTrack'); if (!b) return;
+  const on = T.watch != null;
+  b.classList.toggle('grabando', on);
+  b.lastChild.textContent = on ? (T.cs && T.cs.length > 1 ? fmtD(largo(T.cs)) : 'Grabando') : 'Rastrear';
+}
+function empezarTrack(continuar) {
+  if (!('geolocation' in navigator)) return toast('Este navegador no da la ubicación');
+  if (!continuar) { T.cs = []; T.ts = []; T.t0 = Date.now(); }
+  pedirWake();
+  T.watch = navigator.geolocation.watchPosition(p => {
+    const c = [+p.coords.longitude.toFixed(6), +p.coords.latitude.toFixed(6)];
+    S.gps = { c, acc: p.coords.accuracy }; pintarGPS();
+    if (p.coords.accuracy > 40) return;
+    const ult = T.cs[T.cs.length - 1];
+    if (ult && dist(ult, c) < 5) return;
+    T.cs.push(c); T.ts.push(Math.round(p.timestamp / 1000));
+    if (T.cs.length === 1) map.easeTo({ center: c, zoom: Math.max(map.getZoom(), 16) });
+    LS.set('trkVivo', T.cs); LS.set('trkTs', T.ts); LS.set('trkT0', T.t0);
+    pintarTrk(); etiquetaTrk();
+  }, err => { toast(err.code === 1 ? 'Permiso de ubicación denegado' : 'Sin señal GPS'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
+  etiquetaTrk();
+  toast('Grabando track. Deja la pizarra abierta y la pantalla encendida');
+}
+function pararTrack() {
+  navigator.geolocation.clearWatch(T.watch); T.watch = null;
+  if (T.cs && T.cs.length > 1) {
+    const hh = t => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    commit();
+    anadir({ t: 'lin', modo: 'trk', cs: T.cs, ts: T.ts, color: '#00e5ff', w: 4, flecha: false, nombre: `Track ${hh(T.t0)}–${hh(Date.now())}` });
+    toast(`Track guardado en el plano: ${fmtD(largo(T.cs))}`);
+  } else toast('Track demasiado corto: no se guarda');
+  T.cs = null; T.ts = [];
+  ['trkVivo', 'trkTs', 'trkT0'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* nada */ } });
+  pintarTrk(); etiquetaTrk();
+}
+function aGPX(f) {
+  const pts = f.cs.map((c, i) => `<trkpt lat="${c[1]}" lon="${c[0]}">${f.ts && f.ts[i] ? `<time>${new Date(f.ts[i] * 1000).toISOString()}</time>` : ''}</trkpt>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Pizarra táctica SEPA" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${xesc(f.nombre || 'Track')}</name><trkseg>${pts}</trkseg></trk></gpx>`;
+}
+$('#bTrack').onclick = () => {
+  if (T.watch != null) return pararTrack();
+  empezarTrack(false);
+};
+map.on('load', () => {
+  pintarTrk();
+  if (T.cs && T.cs.length) { toast('Había un track a medias: sigo grabándolo'); empezarTrack(true); }
 });
 
 /* ---------- arranque ---------- */

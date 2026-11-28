@@ -100,6 +100,8 @@ body.lapiz #right{display:flex}
 #vientoInfo select{width:100%;margin:5px 0;font:inherit;font-size:13px;color:var(--ink);background:#0f1822;border:1px solid var(--line);border-radius:8px;padding:6px}
 #vientoInfo .vrow{display:flex;align-items:center;gap:8px}#vientoInfo .vrow input{flex:1;accent-color:var(--act2);height:32px}#vientoInfo .vrow button{width:40px;height:36px;border-radius:8px;border:1px solid var(--line);background:#1f2b39;cursor:pointer}#vientoInfo .vrow span{min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
 #vientoInfo .esc{display:flex;height:8px;margin:5px 0 3px;border-radius:4px;overflow:hidden}#vientoInfo .esc span{flex:1}#vientoInfo small{color:var(--mute);font-size:11px}
+#bottom .btn.grabando{background:#7a1418;color:#fff}#bottom .btn.grabando svg{stroke:#ff8a80;animation:latido 1.2s ease-in-out infinite}
+@keyframes latido{50%{opacity:.35}}
 #toast{position:absolute;left:50%;top:80px;transform:translateX(-50%);z-index:40;background:#1f2b39;border:1px solid var(--act2);border-radius:10px;padding:10px 16px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:80%;text-align:center}
 #toast.ver{opacity:1}
 .maplibregl-ctrl-bottom-left{bottom:84px;left:80px}
@@ -108,7 +110,7 @@ body.lapiz #right{display:flex}
 .maplibregl-ctrl-scale{background:rgba(13,19,27,.75);color:#fff;border-color:#fff}
 .maplibregl-ctrl-attrib{background:rgba(13,19,27,.7)!important;color:#aab}
 .maplibregl-ctrl-attrib a{color:#cde}
-@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}#bottom .btn.grabando svg{animation:none}}
 @media (max-width:760px){#planChip{max-width:120px}#cats .chip{padding:0 8px}}
 </style>
 </head>
@@ -149,6 +151,7 @@ body.lapiz #right{display:flex}
   <button id="b3d" class="btn" data-i="cube">3D</button>
   <button id="bMedir" class="btn" data-i="ruler">Medir</button>
   <button id="bGps" class="btn" data-i="gps">Ubicación</button>
+  <button id="bTrack" class="btn" data-i="track">Rastrear</button>
   <button id="bCapas" class="btn" data-i="layers">Capas</button>
   <button id="bBase" class="btn" data-i="map">Mapa base</button>
   <button id="bViento" class="btn" data-i="wind">Viento</button>
