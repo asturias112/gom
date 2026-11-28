@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.4';
+const VERSION = '0.5';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -45,6 +45,8 @@ const ICO = {
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="8" cy="8" r="1.5"/>',
   zona: '<circle cx="12" cy="12" r="10" stroke="#ff3b30" stroke-width="2.4"/><path d="M12 6.8 17 15.6H7Z" stroke="#ffb300"/><path d="M12 10.4v2.4M12 14.1v.2" stroke="#ffb300"/>',
+  wind: '<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'
 };
 const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[n] || ''}</svg>`;
@@ -538,6 +540,7 @@ function ui() {
   $('#b3d').classList.toggle('on', S.tresD);
   $('#bGps').classList.toggle('on', S.watch != null);
   $('#bMedir').classList.toggle('on', !!S.medida);
+  $('#bViento').classList.toggle('on', typeof V !== 'undefined' && V.on);
   const c = CAT[S.catalogo];
   $('#catBtn').innerHTML = `${esc(c.nombre)}${c.provisional ? '<small>provisional</small>' : ''}`;
   $('#planTit').textContent = S.plan.titulo || 'Plano táctico';
@@ -748,17 +751,51 @@ function arriba() {
 ['mouseup', 'touchend', 'touchcancel'].forEach(t => map.on(t, arriba));
 map.on('contextmenu', e => verCoordenadas(e.lngLat.toArray()));
 
-function verCoordenadas(c) {
-  const el = $('#coordpanel');
+const enlaceMaps = c => `https://www.google.com/maps/search/?api=1&query=${c[1].toFixed(6)},${c[0].toFixed(6)}`;
+async function direccionEn(c) {
+  try {
+    const r = await fetch(`https://www.cartociudad.es/geocoder/api/geocoder/reverseGeocode?lon=${c[0]}&lat=${c[1]}`);
+    if (r.ok) {
+      const d = await r.json();
+      if (d && d.address) {
+        const pk = !d.tip_via && /^[A-Z]{1,4}-?\d/i.test(d.address);
+        const calle = [d.tip_via, d.address, d.portalNumber ? (pk ? 'PK ' : '') + d.portalNumber : ''].filter(Boolean).join(' ');
+        return [calle, d.poblacion && d.poblacion !== d.muni ? d.poblacion : '', d.muni].filter(Boolean).join(', ');
+      }
+    }
+  } catch (e) { /* probar con OSM */ }
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=es&lat=${c[1]}&lon=${c[0]}`);
+    const a = (await r.json()).address || {};
+    return [[a.road, a.house_number].filter(Boolean).join(' '), a.hamlet || a.village || a.suburb || a.town || a.city, a.municipality || a.city || a.town].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+  } catch (e) { return ''; }
+}
+let coordAct = 0;
+async function verCoordenadas(c) {
+  const el = $('#coordpanel'), yo = ++coordAct;
   const vt = vientoTexto(c);
-  const txt = `ETRS89 UTM 30N: ${fmtUTM(c)} · ${c[1].toFixed(5)}, ${c[0].toFixed(5)}${vt ? ' · ' + vt : ''}`;
-  el.innerHTML = `<span class="tit">${esc(txt)}</span><button class="btn" data-a="copiar">${ico('copy')}Copiar</button><button class="btn" data-a="cerrar">${ico('x')}</button>`;
-  el.classList.remove('hidden');
+  const pintar = dir => {
+    const lineas = [dir === null ? 'Buscando dirección…' : (dir || 'Sin dirección cercana'), `ETRS89 UTM 30N: ${fmtUTM(c)}`, `WGS84: ${c[1].toFixed(6)}, ${c[0].toFixed(6)}`];
+    if (vt) lineas.push(vt);
+    el.innerHTML = `<span class="tit" style="white-space:normal;text-align:left">${lineas.map((l, i) => i ? esc(l) : `<b>${esc(l)}</b>`).join('<br>')}</span>
+      <button class="btn pri" data-a="compartir">${ico('share')}Compartir</button><a class="btn" data-a="nav" href="${enlaceMaps(c)}" target="_blank" rel="noopener">${ico('map')}Google Maps</a>
+      <button class="btn" data-a="copiar">${ico('copy')}Copiar</button><button class="btn" data-a="cerrar">${ico('x')}</button>`;
+    el.dataset.txt = `📍 ${dir || 'Punto'}\nETRS89 UTM 30N: ${fmtUTM(c)}\nWGS84: ${c[1].toFixed(6)}, ${c[0].toFixed(6)}${vt ? '\n' + vt : ''}\n${enlaceMaps(c)}`;
+  };
+  pintar(null); el.classList.remove('hidden');
   el.onclick = async e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
-    if (b.dataset.a === 'copiar') { try { await navigator.clipboard.writeText(txt); toast('Coordenadas copiadas'); } catch (err) { toast('No se pudo copiar'); } }
+    const txt = el.dataset.txt;
+    if (b.dataset.a === 'nav') return;
+    if (b.dataset.a === 'compartir') {
+      if (navigator.share) { try { await navigator.share({ text: txt }); } catch (err) { /* cancelado */ } return; }
+      b.dataset.a = 'copiar';
+    }
+    if (b.dataset.a === 'copiar') { try { await navigator.clipboard.writeText(txt); toast('Ubicación copiada'); } catch (err) { toast('No se pudo copiar'); } return; }
     el.classList.add('hidden');
   };
+  const dir = await direccionEn(c);
+  if (yo === coordAct && !el.classList.contains('hidden')) pintar(dir);
 }
 
 /* ---------- ubicación, 3D ---------- */
@@ -779,6 +816,8 @@ $('#bGps').onclick = () => {
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   ui();
 };
+$('#bViento').onclick = () => ponerViento(!V.on).then(ui);
+$('#bInforme').onclick = () => { window.open('https://t.me/sepa_informes_bot', '_blank'); };
 $('#b3d').onclick = () => {
   S.tresD = !S.tresD;
   if (S.tresD) { map.setTerrain({ source: 'dem', exaggeration: 1.5 }); map.easeTo({ pitch: 60, duration: 800 }); toast('3D: inclina con dos dedos hacia arriba o abajo'); }
@@ -1055,7 +1094,7 @@ $('#bShare').onclick = () => {
       const blob = await hacerPNG({ fh: d.fh ? new Date(d.fh) : new Date(), leyenda: !!d.leyenda });
       const nombre = nombreFichero('png');
       if (r.v === 'desc') { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); toast('Imagen descargada'); }
-      else await entregar(blob, nombre, `${S.plan.titulo} · Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}`);
+      else await entregar(blob, nombre, `${S.plan.titulo} · Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}\n${enlaceMaps(map.getCenter().toArray())}`);
     } catch (e) { console.error(e); toast('No se pudo generar la imagen'); }
   });
 };

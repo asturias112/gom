@@ -60,10 +60,10 @@ body.lapiz #right{display:flex}
 .float{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;z-index:6;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:calc(100% - 180px);flex-wrap:wrap;justify-content:center}
 .float .tit{font-weight:700;padding:0 6px;white-space:nowrap}
 .float .dato{font-size:20px;font-weight:700;padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.float .btn{flex-direction:row;font-size:13px;color:var(--ink);gap:6px;padding:4px 10px;background:var(--panel2);border:1px solid var(--line)}
+.float .btn{text-decoration:none;flex-direction:row;font-size:13px;color:var(--ink);gap:6px;padding:4px 10px;background:var(--panel2);border:1px solid var(--line)}
 .float .btn.pri{background:var(--red);border-color:var(--red)}
 .float .btn.on{background:var(--act);border-color:var(--act2)}
-#coordpanel{top:76px;bottom:auto}
+#coordpanel{top:76px;bottom:auto;max-width:min(760px,calc(100% - 180px))}
 .hidden{display:none!important}
 /* popover */
 #pop{position:absolute;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:4px;min-width:180px}
@@ -148,6 +148,8 @@ body.lapiz #right{display:flex}
   <button id="bGps" class="btn" data-i="gps">Ubicación</button>
   <button id="bCapas" class="btn" data-i="layers">Capas</button>
   <button id="bBase" class="btn" data-i="map">Mapa base</button>
+  <button id="bViento" class="btn" data-i="wind">Viento</button>
+  <button id="bInforme" class="btn" data-i="send">Informe</button>
   <button id="bShare" class="btn pri" data-i="share">Compartir</button>
 </footer>
 
