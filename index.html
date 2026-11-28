@@ -49,7 +49,7 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 #left{left:8px;top:76px;width:64px;display:flex;flex-direction:column;padding:6px;gap:4px}
 #catBtn{font-weight:700;font-size:13px;color:var(--ink);background:var(--panel2);border:1px solid var(--line)}
 #catBtn small{font-weight:400;font-size:9px;color:#ffb74d}
-#right{right:8px;top:76px;width:64px;display:none;flex-direction:column;padding:6px;gap:4px}
+#right{right:8px;top:76px;width:64px;max-height:calc(100% - 84px);overflow-y:auto;scrollbar-width:none;display:none;flex-direction:column;padding:6px;gap:4px}
 body.lapiz #right{display:flex}
 .swatch{width:26px;height:26px;border-radius:50%;border:2px solid #fff}
 .grosor{width:28px;border-radius:4px;background:var(--ink)}
@@ -131,6 +131,7 @@ body.lapiz #right{display:flex}
   <button class="btn" data-h="free" data-i="marker">Rotul.</button>
   <button class="btn" data-h="seg" data-i="line">Línea</button>
   <button class="btn" data-h="pol" data-i="poly">Sector</button>
+  <button class="btn" data-h="zona" data-i="zona">Zona</button>
   <button class="btn" data-h="txt" data-i="text">Texto</button>
   <div class="sep"></div>
   <button id="bColor" class="btn" title="Color"><span class="swatch"></span>Color</button>

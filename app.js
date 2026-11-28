@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.2';
+const VERSION = '0.3';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -44,6 +44,7 @@ const ICO = {
   minus: '<path d="M5 12h14"/>',
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="8" cy="8" r="1.5"/>',
+  zona: '<circle cx="12" cy="12" r="10" stroke="#ff3b30" stroke-width="2.4"/><path d="M12 6.8 17 15.6H7Z" stroke="#ffb300"/><path d="M12 10.4v2.4M12 14.1v.2" stroke="#ffb300"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'
 };
 const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[n] || ''}</svg>`;
@@ -330,7 +331,11 @@ const poner = (src, fs) => { const s = map.getSource(src); if (s) s.setData({ ty
 map.on('load', () => {
   map.addSource('grid', { type: 'geojson', data: vacio() });
   map.addLayer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#ffffff', 'line-opacity': 0.55, 'line-width': 1 } });
-  ['f-pol', 'f-lin', 'f-pt', 'sel', 'tmp', 'tmp-pt', 'gps'].forEach(s => map.addSource(s, { type: 'geojson', data: vacio() }));
+  ['f-zona', 'f-pol', 'f-lin', 'f-pt', 'sel', 'tmp', 'tmp-pt', 'gps'].forEach(s => map.addSource(s, { type: 'geojson', data: vacio() }));
+  map.addLayer({ id: 'zona-fill', type: 'fill', source: 'f-zona', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.2 } });
+  map.addLayer({ id: 'zona-line', type: 'line', source: 'f-zona', filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!=', ['get', 'tipo'], 'conf']], paint: { 'line-color': ['get', 'color'], 'line-width': 3.5 } });
+  map.addLayer({ id: 'zona-line-d', type: 'line', source: 'f-zona', filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'tipo'], 'conf']], paint: { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-dasharray': [3, 1.5] } });
+  map.addLayer({ id: 'zona-centro', type: 'circle', source: 'f-zona', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'pol-fill', type: 'fill', source: 'f-pol', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
   map.addLayer({ id: 'pol-line', type: 'line', source: 'f-pol', paint: { 'line-color': ['get', 'color'], 'line-width': 3 } });
   map.addLayer({ id: 'lin-halo', type: 'line', source: 'f-lin', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.45)', 'line-width': ['+', ['get', 'w'], 3] } });
@@ -339,6 +344,7 @@ map.on('load', () => {
   map.addLayer({ id: 'sel-pt', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['get', 'r'], 'circle-color': 'rgba(0,229,255,.15)', 'circle-stroke-color': '#00e5ff', 'circle-stroke-width': 3 } });
   const simb = { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'icon-ignore-placement': true };
   map.addLayer({ id: 'pt-arrow', type: 'symbol', source: 'f-pt', filter: ['==', ['get', 'k'], 'arrow'], layout: Object.assign({}, simb, { 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-size': ['get', 'size'] }) });
+  map.addLayer({ id: 'pt-zlab', type: 'symbol', source: 'f-pt', filter: ['==', ['get', 'k'], 'zlab'], layout: Object.assign({}, simb, { 'icon-anchor': 'bottom' }) });
   map.addLayer({ id: 'pt-plab', type: 'symbol', source: 'f-pt', filter: ['==', ['get', 'k'], 'plab'], layout: simb });
   map.addLayer({ id: 'pt-sym', type: 'symbol', source: 'f-pt', filter: ['in', ['get', 'k'], ['literal', ['sym', 'txt']]], layout: Object.assign({}, simb, { 'icon-rotate': ['get', 'rot'], 'icon-size': ['get', 'size'] }) });
   map.addLayer({ id: 'pt-lab', type: 'symbol', source: 'f-pt', filter: ['==', ['get', 'k'], 'lab'], layout: Object.assign({}, simb, { 'icon-anchor': 'top', 'icon-offset': ['get', 'off'] }) });
@@ -365,8 +371,15 @@ function aplicarBase() {
 /* ---------- pintar ---------- */
 function render() {
   if (!listo) return;
-  const pol = [], lin = [], pt = [];
+  const pol = [], lin = [], pt = [], zon = [];
   for (const f of S.plan.features) {
+    if (f.t === 'zona') {
+      zon.push(G([circulo(f.c, f.r, 96)], { fid: f.id, color: f.color, tipo: f.tipo }));
+      zon.push(P(f.c, { fid: f.id, color: f.color }));
+      const lineas = [`⚠ ${TIPOZ[f.tipo] || 'Zona'} · ${fmtD(f.r)}`]; if (f.titulo) lineas.push(f.titulo);
+      pt.push(P([f.c[0], f.c[1] + f.r / 110540], { fid: f.id, k: 'zlab', img: imgEtiqueta(lineas, f.color, false) }));
+      continue;
+    }
     if (f.t === 'sym') {
       const d = findSym(f.cat, f.sid), sz = f.size || 1;
       pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d), rot: f.rot || 0, size: 0.72 * sz }));
@@ -388,7 +401,7 @@ function render() {
       pt.push(P(centro(f.cs), { fid: f.id, k: 'plab', img: imgEtiqueta(lineas, f.color, false) }));
     }
   }
-  poner('f-pol', pol); poner('f-lin', lin); poner('f-pt', pt);
+  poner('f-pol', pol); poner('f-lin', lin); poner('f-pt', pt); poner('f-zona', zon);
   pintarSel(); pintarTemp(); pintarRejilla();
 }
 const metrosPx = () => 40075016.686 * Math.cos(rad(map.getCenter().lat)) / (512 * 2 ** map.getZoom());
@@ -399,6 +412,7 @@ function pintarSel() {
   if (!f) return poner('sel', []);
   if (f.t === 'sym' || f.t === 'txt') poner('sel', [P(f.c, { r: 28 * (f.size || 1) })]);
   else if (f.t === 'lin') poner('sel', [L(f.cs, {})]);
+  else if (f.t === 'zona') poner('sel', [L(circulo(f.c, f.r, 96), {})]);
   else poner('sel', [L([...f.cs, f.cs[0]], {})]);
 }
 
@@ -495,6 +509,7 @@ function ponerHerr(h) {
   if (h === 'seg') toast('Toca puntos en el mapa y pulsa Terminar');
   if (h === 'pol') toast('Toca los vértices del sector y pulsa Terminar');
   if (h === 'txt') toast('Toca el mapa donde quieras el texto');
+  if (h === 'zona') toast('Toca el centro de la zona');
   if (h === 'free') toast('Dibuja con un dedo. Con dos dedos mueves el mapa');
   ui();
 }
@@ -532,7 +547,7 @@ function ui() {
 /* ---------- selección y edición ---------- */
 function seleccionar(id) { S.sel = id; pintarSel(); panelSel(); }
 function tocado(pt) {
-  const capas = ['pt-sym', 'pt-arrow', 'pt-lab', 'pt-plab', 'lin', 'pol-line', 'pol-fill'];
+  const capas = ['pt-sym', 'pt-arrow', 'pt-lab', 'pt-zlab', 'pt-plab', 'zona-centro', 'lin', 'pol-line', 'zona-line', 'zona-line-d', 'pol-fill', 'zona-fill'];
   const fs = map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: capas });
   return fs.length ? fs[0].properties.fid : null;
 }
@@ -544,6 +559,7 @@ function panelSel() {
   if (f.t === 'sym') h = `<span class="tit">${esc(findSym(f.cat, f.sid).nombre)}</span>${B('rotl', 'rotl', '')}${B('rotr', 'rotr', '')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}${B('etq', 'tag', 'Etiqueta')}`;
   else if (f.t === 'txt') h = `<span class="tit">Texto</span>${B('txt', 'edit', 'Editar')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}`;
   else if (f.t === 'lin') h = `<span class="tit">${f.flecha ? 'Flecha' : 'Línea'} · ${fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '')}`;
+  else if (f.t === 'zona') h = `<span class="tit">${esc(TIPOZ[f.tipo] || 'Zona')} · radio ${fmtD(f.r)} · ${fmtA(Math.PI * f.r * f.r)}</span>${B('zona', 'edit', 'Editar zona')}`;
   else h = `<span class="tit">${esc(f.nombre || 'Sector')} · ${fmtA(area(f.cs))}</span>${B('sector', 'edit', 'Editar sector')}`;
   el.innerHTML = h + B('borrar', 'trash', 'Borrar', 'pri') + B('cerrar', 'x', '');
   el.classList.remove('hidden');
@@ -566,6 +582,7 @@ $('#selpanel').onclick = async e => {
   }
   if (a === 'txt') { const d = await dlgTexto(f); if (!d) return; commit(); Object.assign(f, d); }
   if (a === 'sector') { const d = await dlgSector(f); if (!d) return; commit(); Object.assign(f, d); }
+  if (a === 'zona') { const d = await dlgZona(f); if (!d) return; commit(); Object.assign(f, d); }
   cambiado(); panelSel();
 };
 
@@ -580,6 +597,31 @@ async function dlgSector(f) {
   });
   if (r.v !== 'ok') return null;
   return { nombre: (r.data.nombre || '').trim() || 'S' + n, medios: (r.data.medios || '').trim(), color: r.data.color || S.color };
+}
+const TIPOZ = { evac: 'Evacuación', conf: 'Confinamiento', otra: 'Zona de riesgo' };
+const COLZ = { evac: '#e8380d', conf: '#ff9800', otra: '#fdd835' };
+async function dlgZona(f) {
+  const tipo = f ? f.tipo : 'evac';
+  const r = await modal({
+    titulo: f ? 'Editar zona' : 'Nueva zona por radio',
+    cuerpo: `<label>Título<input type="text" name="titulo" value="${esc(f ? f.titulo : '')}" placeholder="Fuga de amoniaco · nave 3"></label>
+      <div class="sw" style="gap:16px">${Object.entries(TIPOZ).map(([k, t]) => `<label class="chk"><input type="radio" name="tipo" value="${k}" ${k === tipo ? 'checked' : ''}>${t}</label>`).join('')}</div>
+      <label>Radio en metros<input type="number" name="r" min="10" step="10" value="${f ? f.r : 1000}" inputmode="numeric"></label>
+      <div class="sw">${[100, 250, 500, 1000, 2000, 5000].map(v => `<button type="button" class="b2" data-r="${v}">${fmtD(v)}</button>`).join('')}</div>
+      <div><div class="nota" style="margin-bottom:6px">Color</div>${swatches('color', f ? f.color : COLZ[tipo])}</div>`,
+    botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Aceptar', v: 'ok', cls: 'pri' }],
+    alAbrir: form => {
+      form.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) form.r.value = b.dataset.r; });
+      form.addEventListener('change', e => {
+        if (e.target.name !== 'tipo') return;
+        const c = form.querySelector(`input[name=color][value="${COLZ[e.target.value]}"]`); if (c) c.checked = true;
+      });
+    }
+  });
+  if (r.v !== 'ok') return null;
+  const radio = Math.round(+r.data.r);
+  if (!(radio > 0)) { toast('Pon un radio válido'); return null; }
+  return { titulo: (r.data.titulo || '').trim(), tipo: r.data.tipo || 'evac', r: radio, color: r.data.color || COLZ.evac };
 }
 async function dlgTexto(f) {
   const r = await modal({
@@ -655,6 +697,7 @@ map.on('click', async e => {
     if (S.herr === 'sym' && S.simbolo) { commit(); anadir({ t: 'sym', c: ll, cat: S.simbolo.cat, sid: S.simbolo.id, rot: 0, size: 1, etq: '' }); return; }
     if (S.herr === 'seg' || S.herr === 'pol') { if (!S.dibujo) S.dibujo = { tipo: S.herr, pts: [] }; S.dibujo.pts.push(ll); pintarTemp(); return panelDibujo(); }
     if (S.herr === 'txt') { const d = await dlgTexto(null); if (d) { commit(); anadir(Object.assign({ t: 'txt', c: ll, size: 1 }, d)); } return; }
+    if (S.herr === 'zona') { const d = await dlgZona(null); if (d) { commit(); anadir(Object.assign({ t: 'zona', c: ll }, d)); } return; }
     if (S.herr === 'free') return;
   }
   seleccionar(tocado(e.point));
@@ -718,7 +761,7 @@ function verCoordenadas(c) {
 }
 
 /* ---------- ubicación, 3D ---------- */
-function circulo(c, r) { const cs = []; for (let i = 0; i <= 48; i++) { const an = 2 * Math.PI * i / 48; cs.push([c[0] + r * Math.sin(an) / (111320 * Math.cos(rad(c[1]))), c[1] + r * Math.cos(an) / 110540]); } return cs; }
+function circulo(c, r, n) { n = n || 48; const cs = []; for (let i = 0; i <= n; i++) { const an = 2 * Math.PI * i / n; cs.push([c[0] + r * Math.sin(an) / (111320 * Math.cos(rad(c[1]))), c[1] + r * Math.cos(an) / 110540]); } return cs; }
 function pintarGPS() { if (!listo) return; poner('gps', S.gps ? [G([circulo(S.gps.c, S.gps.acc)], {}), P(S.gps.c, {})] : []); }
 $('#bGps').onclick = () => {
   if (S.watch != null) { navigator.geolocation.clearWatch(S.watch); S.watch = null; S.gps = null; pintarGPS(); return ui(); }
@@ -936,8 +979,8 @@ function aGeoJSON() {
   return {
     type: 'FeatureCollection', pizarra: { version: 1, plan: meta },
     features: S.plan.features.map(f => {
-      const geom = f.t === 'lin' ? { type: 'LineString', coordinates: f.cs } : f.t === 'pol' ? { type: 'Polygon', coordinates: [[...f.cs, f.cs[0]]] } : { type: 'Point', coordinates: f.c };
-      const nombre = f.t === 'sym' ? findSym(f.cat, f.sid).nombre : f.t === 'txt' ? f.txt : f.t === 'pol' ? f.nombre : (f.flecha ? 'Flecha' : 'Línea');
+      const geom = f.t === 'zona' ? { type: 'Polygon', coordinates: [circulo(f.c, f.r, 96)] } : f.t === 'lin' ? { type: 'LineString', coordinates: f.cs } : f.t === 'pol' ? { type: 'Polygon', coordinates: [[...f.cs, f.cs[0]]] } : { type: 'Point', coordinates: f.c };
+      const nombre = f.t === 'zona' ? `${TIPOZ[f.tipo]} ${f.r} m${f.titulo ? ' · ' + f.titulo : ''}` : f.t === 'sym' ? findSym(f.cat, f.sid).nombre : f.t === 'txt' ? f.txt : f.t === 'pol' ? f.nombre : (f.flecha ? 'Flecha' : 'Línea');
       return { type: 'Feature', geometry: geom, properties: { tipo: f.t, nombre, etiqueta: f.etq || '', medios: f.medios || '', color: f.color || '', simbologia: f.cat || '', _m: f } };
     })
   };
@@ -961,6 +1004,7 @@ function aKML() {
   const pm = S.plan.features.map(f => {
     if (f.t === 'sym') { const d = findSym(f.cat, f.sid); return `<Placemark><name>${xesc(d.nombre + (f.etq ? ' · ' + f.etq : ''))}</name><description>${xesc(CAT[f.cat] ? CAT[f.cat].largo : f.cat)}</description><Point><coordinates>${cs([f.c])}</coordinates></Point></Placemark>`; }
     if (f.t === 'txt') return `<Placemark><name>${xesc(f.txt)}</name><Point><coordinates>${cs([f.c])}</coordinates></Point></Placemark>`;
+    if (f.t === 'zona') return `<Placemark><name>${xesc(TIPOZ[f.tipo] + ' ' + f.r + ' m' + (f.titulo ? ' · ' + f.titulo : ''))}</name><Style><LineStyle><color>${kcol(f.color, 'ff')}</color><width>3</width></LineStyle><PolyStyle><color>${kcol(f.color, '44')}</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${cs(circulo(f.c, f.r, 96))}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
     if (f.t === 'lin') return `<Placemark><name>${f.flecha ? 'Flecha' : 'Línea'}</name><Style><LineStyle><color>${kcol(f.color, 'ff')}</color><width>${f.w}</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${cs(f.cs)}</coordinates></LineString></Placemark>`;
     return `<Placemark><name>${xesc(f.nombre)}</name><description>${xesc(f.medios)}</description><Style><LineStyle><color>${kcol(f.color, 'ff')}</color><width>3</width></LineStyle><PolyStyle><color>${kcol(f.color, '55')}</color></PolyStyle></Style><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${cs([...f.cs, f.cs[0]])}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
   }).join('\n');
@@ -1067,6 +1111,7 @@ async function hacerPNG(o) {
     const items = [], vistos = new Set();
     S.plan.features.forEach(f => {
       if (f.t === 'sym') { const key = f.cat + ':' + f.sid; if (vistos.has(key)) return; vistos.add(key); const d = findSym(f.cat, f.sid); items.push({ img: IMGC[imgSimbolo(f.cat, d)], t: d.nombre }); }
+      if (f.t === 'zona') items.push({ col: f.color, t: `${TIPOZ[f.tipo]} ${fmtD(f.r)}${f.titulo ? ' — ' + f.titulo : ''}` });
       if (f.t === 'pol') items.push({ col: f.color, t: f.nombre + (f.medios ? ' — ' + f.medios.split('\n')[0] : '') });
     });
     if (items.length) {
