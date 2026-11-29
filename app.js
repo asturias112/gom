@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.9';
+const VERSION = '0.10';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -289,6 +289,51 @@ function lienzoGOM(def, og, ti) {
   }
   return c;
 }
+
+/* ---------- símbolos RD 38/2026 (Anexo IV) ---------- */
+const RDC = { rojo: '#ff1a1a', verde: '#2e9e2e', azul: '#0070c0', cian: '#00aeef', amarillo: '#ffee00', morado: '#b35cf0', negro: '#111111' };
+function lienzoRD(def, og, ti, ext) {
+  const s = 64 * DPR, c = mk(s, s), x = c.getContext('2d');
+  x.scale(s / 64, s / 64); x.lineJoin = 'round'; x.lineCap = 'round';
+  const g = def.rd, txt = String(ti != null ? ti : (g.t || '')), HALO = 'rgba(255,255,255,.95)';
+  const raya = (col, lw, halo) => { x.setLineDash([]); if (halo !== false) { x.strokeStyle = halo || HALO; x.lineWidth = lw + 3; x.stroke(); } x.setLineDash(og ? [4, 3] : []); x.strokeStyle = col; x.lineWidth = lw; x.stroke(); x.setLineDash([]); };
+  const llena = col => { if (og) { x.globalAlpha = 0.3; x.fillStyle = col; x.fill(); x.globalAlpha = 1; raya(col, 2.5); } else { x.strokeStyle = HALO; x.lineWidth = 4; x.stroke(); x.fillStyle = col; x.fill(); } };
+  const blanco = a => { x.fillStyle = `rgba(255,255,255,${a || 0.92})`; x.fill(); };
+  const texto = (t, cx, cy, maxw, col, fs0) => {
+    if (!t) return; let fs = fs0 || 15; x.font = `800 ${fs}px system-ui,sans-serif`;
+    while (x.measureText(t).width > maxw && fs > 5) { fs -= 0.5; x.font = `800 ${fs}px system-ui,sans-serif`; }
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = col; x.fillText(t, cx, cy);
+  };
+  const casa = (cx, by, w, h) => { const l = cx - w / 2, r = cx + w / 2, t = by - h, roof = h * 0.32; x.beginPath(); x.moveTo(l, t + roof); x.lineTo(cx, t); x.lineTo(r, t + roof); x.lineTo(r, by); x.lineTo(l, by); x.closePath(); blanco(); raya('#111', 2.5); x.beginPath(); x.moveTo(l, t + roof); x.lineTo(r, t + roof); raya('#111', 2, false); };
+  if (ext) { x.save(); x.translate(32, 32); x.scale(0.72, 0.72); x.translate(-32, -32); }
+  switch (g.f) {
+    case 'inicio': x.beginPath(); x.arc(32, 32, 17, 0, 7); blanco(); raya(RDC.rojo, 4); x.beginPath(); x.moveTo(22, 22); x.lineTo(42, 42); x.moveTo(42, 22); x.lineTo(22, 42); raya(RDC.rojo, 4, false); break;
+    case 'nudo': x.beginPath(); x.moveTo(10, 18); x.lineTo(54, 18); x.lineTo(32, 48); x.closePath(); llena('#111'); break;
+    case 'hidrante': x.beginPath(); x.arc(32, 32, 16, 0, 7); llena(RDC.cian); break;
+    case 'toma-ilim': x.beginPath(); x.rect(11, 19, 42, 26); llena(RDC.cian); break;
+    case 'toma-lim': case 'toma-sin':
+      x.beginPath(); x.rect(11, 19, 42, 26); llena(RDC.cian); x.fillStyle = '#fff'; x.fillRect(15, 22, 34, 7);
+      if (g.f === 'toma-sin') { x.beginPath(); x.moveTo(6, 14); x.lineTo(58, 50); x.moveTo(58, 14); x.lineTo(6, 50); raya('#222', 1.8, false); }
+      break;
+    case 'casa': casa(32, 54, 26, 44); break;
+    case 'confin': x.beginPath(); x.arc(32, 32, 27, 0, 7); raya(RDC.verde, 4); casa(32, 47, 18, 30); break;
+    case 'pma': x.beginPath(); x.moveTo(14, 60); x.lineTo(14, 8); raya(RDC.morado, 3); x.beginPath(); x.rect(14, 8, 44, 26); blanco(); raya(RDC.morado, 3); texto(txt, 36, 21.5, 38, RDC.morado, 13); break;
+    case 'crm': x.beginPath(); x.arc(32, 32, 21, 0, 7); blanco(); raya(RDC.morado, 3.5); texto(txt, 32, 32.5, 32, RDC.morado, 14); break;
+    case 'movil': x.beginPath(); x.moveTo(7, 10); x.lineTo(57, 10); x.lineTo(32, 56); x.closePath(); blanco(); raya(RDC.morado, 3.5); texto(txt, 32, 24, 26, RDC.morado, 15); break;
+    case 'mmtt': x.beginPath(); x.moveTo(32, 6); x.lineTo(59, 56); x.lineTo(5, 56); x.closePath(); blanco(0.95); raya(RDC.amarillo, 6, 'rgba(0,0,0,.75)'); texto(txt, 32, 41, 30, '#111', 17); break;
+    case 'mmaa': x.beginPath(); x.moveTo(32, 4); x.lineTo(60, 32); x.lineTo(32, 60); x.lineTo(4, 32); x.closePath(); blanco(0.95); raya(RDC.amarillo, 6, 'rgba(0,0,0,.75)'); texto(txt, 32, 33, 32, '#111', 17); break;
+    case 'formacion':
+      x.beginPath(); x.moveTo(32, 4); x.lineTo(60, 32); x.lineTo(32, 60); x.lineTo(4, 32); x.closePath(); blanco(0.95); raya(RDC.amarillo, 6, 'rgba(0,0,0,.75)');
+      x.beginPath(); x.moveTo(32, 18); x.lineTo(46, 32); x.lineTo(32, 46); x.lineTo(18, 32); x.closePath(); raya(RDC.amarillo, 5, 'rgba(0,0,0,.75)'); break;
+    case 'servicio': {
+      const col = RDC[g.c] || '#111';
+      x.beginPath(); x.ellipse(32, 17, 8, 6, 0, 0, 7); raya(col, 3); x.beginPath(); x.rect(4, 26, 56, 26); blanco(); raya(col, 3); texto(txt, 32, 39.5, 50, col, 13); break;
+    }
+    default: x.beginPath(); x.arc(32, 32, 18, 0, 7); llena('#777');
+  }
+  if (ext) { x.restore(); x.beginPath(); x.arc(32, 32, 29, 0, 7); x.setLineDash([]); x.strokeStyle = HALO; x.lineWidth = 6; x.stroke(); x.strokeStyle = '#111'; x.lineWidth = 3.2; x.stroke(); }
+  return c;
+}
 const imgCargando = {};
 function lienzoDesdeImagen(im) { const s = 64 * DPR, c = mk(s, s), x = c.getContext('2d'); x.drawImage(im, 0, 0, s, s); return c; }
 function registrar(id, c) {
@@ -297,10 +342,10 @@ function registrar(id, c) {
   return id;
 }
 function imgSimbolo(cat, def, f) {
-  if (def.gom) {
-    const og = !!(f && f.og), ti = f && f.ti != null ? f.ti : null;
-    const id = `g:${cat}:${def.id}:${og ? 1 : 0}:${ti == null ? '' : hash(ti)}`;
-    if (!IMGC[id]) IMGC[id] = lienzoGOM(def, og, ti);
+  if (def.gom || def.rd) {
+    const og = !!(f && f.og), ti = f && f.ti != null ? f.ti : null, ext = !!(f && f.ext);
+    const id = `g:${cat}:${def.id}:${og ? 1 : 0}:${ext ? 1 : 0}:${ti == null ? '' : hash(ti)}`;
+    if (!IMGC[id]) IMGC[id] = def.gom ? lienzoGOM(def, og, ti) : lienzoRD(def, og, ti, ext);
     return registrar(id, IMGC[id]);
   }
   const id = `s:${cat}:${def.id}`;
@@ -319,7 +364,7 @@ function imgSimbolo(cat, def, f) {
   }
   return registrar(id, lienzoSimbolo(def));
 }
-const urlSimbolo = (cat, def) => { if (def.gom) { const k = `g:${cat}:${def.id}:0:`; if (!IMGC[k]) IMGC[k] = lienzoGOM(def, false, null); return IMGC[k].toDataURL(); } const id = `s:${cat}:${def.id}`; if (!IMGC[id] && !def.src) IMGC[id] = lienzoSimbolo(def); return IMGC[id] ? IMGC[id].toDataURL() : def.src; };
+const urlSimbolo = (cat, def) => { if (def.gom || def.rd) { const k = `g:${cat}:${def.id}:0:0:`; if (!IMGC[k]) IMGC[k] = def.gom ? lienzoGOM(def, false, null) : lienzoRD(def, false, null, false); return IMGC[k].toDataURL(); } const id = `s:${cat}:${def.id}`; if (!IMGC[id] && !def.src) IMGC[id] = lienzoSimbolo(def); return IMGC[id] ? IMGC[id].toDataURL() : def.src; };
 
 function lienzoEtiqueta(lineas, acento, grande, color) {
   const fs = (grande ? 18 : 13) * DPR, pad = 6 * DPR, lh = fs * 1.25, bar = acento ? 5 * DPR : 0;
@@ -343,28 +388,6 @@ function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s
 function imgEtiqueta(lineas, acento, grande, color) {
   const id = 'l:' + hash(lineas.join('\n') + '|' + acento + '|' + grande + '|' + color);
   if (!IMGC[id]) IMGC[id] = lienzoEtiqueta(lineas, acento, grande, color);
-  return registrar(id, IMGC[id]);
-}
-function imgDefensiva(color, og) {
-  const id = `td:${color}:${og ? 1 : 0}`;
-  if (!IMGC[id]) {
-    const s = 22 * DPR, c = mk(s, s), x = c.getContext('2d');
-    x.beginPath(); x.moveTo(s * 0.08, s / 2); x.lineTo(s * 0.92, s / 2); x.lineTo(s / 2, s * 0.05); x.closePath();
-    if (og) { x.globalAlpha = 0.35; x.fillStyle = color; x.fill(); x.globalAlpha = 1; x.setLineDash([3 * DPR, 2 * DPR]); x.lineWidth = 1.5 * DPR; x.strokeStyle = color; x.stroke(); }
-    else { x.lineWidth = 1.5 * DPR; x.strokeStyle = 'rgba(255,255,255,.9)'; x.stroke(); x.fillStyle = color; x.fill(); }
-    IMGC[id] = c;
-  }
-  return registrar(id, IMGC[id]);
-}
-function imgAnillo(color, og, avion) {
-  const id = `ra:${color}:${og ? 1 : 0}:${avion ? 1 : 0}`;
-  if (!IMGC[id]) {
-    const w = (avion ? 40 : 30) * DPR, h = (avion ? 18 : 30) * DPR, c = mk(w, h), x = c.getContext('2d');
-    const el = () => { x.beginPath(); x.ellipse(w / 2, h / 2, w / 2 - 3 * DPR, h / 2 - 3 * DPR, 0, 0, 7); };
-    el(); x.lineWidth = 4.5 * DPR; x.strokeStyle = 'rgba(255,255,255,.7)'; if (!og) x.stroke();
-    el(); x.lineWidth = 2.5 * DPR; x.strokeStyle = color; x.setLineDash(og ? [3 * DPR, 2.5 * DPR] : []); x.stroke();
-    IMGC[id] = c;
-  }
   return registrar(id, IMGC[id]);
 }
 function imgFlecha(color) {
@@ -434,15 +457,16 @@ map.on('load', () => {
   map.addLayer({ id: 'zona-centro', type: 'circle', source: 'f-zona', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'pol-fill', type: 'fill', source: 'f-pol', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
   map.addLayer({ id: 'pol-line', type: 'line', source: 'f-pol', paint: { 'line-color': ['get', 'color'], 'line-width': 3 } });
-  const esAerea = ['in', ['get', 'estilo'], ['literal', ['aerea-h', 'aerea-a']]];
-  const anchoL = ['case', ['==', ['get', 'estilo'], 'defensiva'], 2.5, ['get', 'w']];
-  map.addLayer({ id: 'lin-halo', type: 'line', source: 'f-lin', filter: ['all', ['!', esAerea], ['!', ['get', 'og']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(255,255,255,.55)', 'line-width': ['+', anchoL, 3] } });
-  map.addLayer({ id: 'lin', type: 'line', source: 'f-lin', filter: ['all', ['!', esAerea], ['!', ['get', 'og']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': anchoL } });
-  map.addLayer({ id: 'lin-og', type: 'line', source: 'f-lin', filter: ['all', ['!', esAerea], ['get', 'og']], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': anchoL, 'line-dasharray': [1.6, 1.1] } });
-  const lsim = { 'symbol-placement': 'line', 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-keep-upright': false };
-  map.addLayer({ id: 'ls-def', type: 'symbol', source: 'f-lin', filter: ['==', ['get', 'estilo'], 'defensiva'], layout: Object.assign({ 'symbol-spacing': 24, 'icon-offset': [0, -9] }, lsim) });
-  map.addLayer({ id: 'ls-aer-h', type: 'symbol', source: 'f-lin', filter: ['==', ['get', 'estilo'], 'aerea-h'], layout: Object.assign({ 'symbol-spacing': 13 }, lsim) });
-  map.addLayer({ id: 'ls-aer-a', type: 'symbol', source: 'f-lin', filter: ['==', ['get', 'estilo'], 'aerea-a'], layout: Object.assign({ 'symbol-spacing': 19 }, lsim) });
+  const LC = { 'line-cap': 'round', 'line-join': 'round' };
+  const T = t => ['==', ['get', 'trazo'], t];
+  map.addLayer({ id: 'lin-d-o', type: 'line', source: 'f-lin', filter: T('doble'), layout: LC, paint: { 'line-color': ['get', 'co'], 'line-width': ['get', 'wo'] } });
+  map.addLayer({ id: 'lin-d-i', type: 'line', source: 'f-lin', filter: T('doble'), layout: LC, paint: { 'line-color': ['get', 'ci'], 'line-width': ['get', 'wi'] } });
+  map.addLayer({ id: 'lin-halo', type: 'line', source: 'f-lin', filter: T('solid'), layout: LC, paint: { 'line-color': 'rgba(255,255,255,.55)', 'line-width': ['+', ['get', 'w'], 3] } });
+  map.addLayer({ id: 'lin', type: 'line', source: 'f-lin', filter: T('solid'), layout: LC, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'] } });
+  map.addLayer({ id: 'lin-og', type: 'line', source: 'f-lin', filter: T('dash'), layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'], 'line-dasharray': [1.6, 1.1] } });
+  map.addLayer({ id: 'lin-dd', type: 'line', source: 'f-lin', filter: T('dashdot'), layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'], 'line-dasharray': [4, 1.6, 0.7, 1.6] } });
+  map.addLayer({ id: 'lin-ld', type: 'line', source: 'f-lin', filter: T('longdash'), layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'], 'line-dasharray': [3.5, 2.4] } });
+  ESPACIOS.forEach(sp => map.addLayer({ id: 'ls-' + sp, type: 'symbol', source: 'f-lin', filter: ['==', ['get', 'sp'], sp], layout: { 'symbol-placement': 'line', 'symbol-spacing': sp, 'icon-image': ['get', 'img'], 'icon-offset': ['get', 'off'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-keep-upright': false } }));
   map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#00e5ff', 'line-width': 12, 'line-opacity': 0.45 } });
   map.addLayer({ id: 'sel-pt', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['get', 'r'], 'circle-color': 'rgba(0,229,255,.15)', 'circle-stroke-color': '#00e5ff', 'circle-stroke-width': 3 } });
   const simb = { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'icon-ignore-placement': true };
@@ -487,19 +511,25 @@ function render() {
     }
     if (f.t === 'sym') {
       const d = findSym(f.cat, f.sid), sz = f.size || 1;
-      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d, f), rot: f.rot || 0, size: (d.gom ? 0.85 : 0.72) * sz }));
+      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d, f), rot: f.rot || 0, size: (d.gom || d.rd ? 0.85 : 0.72) * sz }));
       if (f.etq) pt.push(P(f.c, { fid: f.id, k: 'lab', img: imgEtiqueta(f.etq.split('\n'), null, false), off: [0, 25 * sz] }));
     } else if (f.t === 'txt') {
       pt.push(P(f.c, { fid: f.id, k: 'txt', img: imgEtiqueta(f.txt.split('\n'), null, true, f.color), rot: 0, size: f.size || 1 }));
     } else if (f.t === 'lin') {
-      const est = f.estilo || 'normal';
-      lin.push(L(f.cs, { fid: f.id, color: f.color, w: f.w, og: !!f.og, estilo: est, img: est === 'defensiva' ? imgDefensiva(f.color, f.og) : est.startsWith('aerea') ? imgAnillo(f.color, f.og, est === 'aerea-a') : '' }));
-      if (f.flecha && f.cs.length > 1) {
+      const E = EST[f.estilo] || EST.normal;
+      let trazo = E.trazo; if (f.og && trazo === 'solid') trazo = 'dash';
+      const pr = { fid: f.id, color: f.color, w: E.w || f.w, trazo, sp: E.sym ? E.sym.sp : 0, img: E.sym ? imgLinea(E.sym.k, f.color, f.og) : '', off: [0, (E.sym && E.sym.off) || 0] };
+      if (trazo === 'doble') Object.assign(pr, { co: f.color, ci: '#ffffff', wo: f.w + 5, wi: Math.max(2, f.w - 1) });
+      if (trazo === 'banda') Object.assign(pr, { trazo: 'doble', co: NEGRO, ci: 'rgba(255,255,255,.55)', wo: 20, wi: 15 });
+      lin.push(L(f.cs, pr));
+      const conFlecha = f.flecha || E.flecha;
+      if (conFlecha && f.cs.length > 1) {
         const n = f.cs.length, a = f.cs[n - 1];
         let b = f.cs[n - 2];
         if (f.modo === 'free') { for (let i = n - 2; i >= 0; i--) { b = f.cs[i]; if (dist(b, a) > 3 * f.w * metrosPx()) break; } }
-        pt.push(P(a, { fid: f.id, k: 'arrow', img: imgFlecha(f.color), rot: rumbo(b, a), size: Math.max(0.7, f.w / 4.5) }));
+        pt.push(P(a, { fid: f.id, k: 'arrow', img: imgFlecha(f.color), rot: rumbo(b, a), size: Math.min(1.5, Math.max(0.7, (trazo === 'doble' ? f.w + 4 : f.w) / 5)) }));
       }
+      if (E.inicio && f.cs.length > 1) pt.push(P(f.cs[0], { fid: f.id, k: 'arrow', img: imgLinea('bar', f.color, f.og), rot: rumbo(f.cs[0], f.cs[1]) + 90, size: Math.max(0.8, f.w / 4) }));
     } else if (f.t === 'pol') {
       pol.push(G([[...f.cs, f.cs[0]]], { fid: f.id, color: f.color }));
       const lineas = [`${f.nombre || 'Sector'} · ${fmtA(area(f.cs))}`];
@@ -598,7 +628,7 @@ $('#topFold').onclick = () => $('#top').classList.toggle('fold');
 $('#catBtn').onclick = e => {
   popover(e.currentTarget, Object.entries(CAT).map(([k, c]) =>
     `<button class="it ${k === S.catalogo ? 'on' : ''}" data-v="${k}"><b>${esc(c.nombre)}</b><span style="color:var(--mute);font-size:12px">${esc(c.largo)}${c.provisional ? ' · provisional' : ''}</span></button>`).join(''),
-  v => { S.catalogo = v; S.categoria = 0; LS.set('catalogo', v); if (S.herr === 'sym') { S.simbolo = null; ponerHerr(null); } construirCategorias(); ui(); });
+  v => { S.catalogo = v; S.categoria = 0; LS.set('catalogo', v); if (!estilosDe(v).some(([k]) => k === S.estilo)) S.estilo = 'normal'; if (S.herr === 'sym') { S.simbolo = null; ponerHerr(null); } construirCategorias(); ui(); });
 };
 
 function ponerModo(m) {
@@ -631,7 +661,11 @@ $('#bColor').onclick = e => popover(e.currentTarget, `<div class="row">${PALETA.
 $('#bGrosor').onclick = e => popover(e.currentTarget, GROSORES.map(g => `<button class="it ${g === S.grosor ? 'on' : ''}" data-v="${g}"><span style="display:block;width:70px;height:${g}px;background:var(--ink);border-radius:4px"></span>${g} px</button>`).join(''), v => { S.grosor = +v; ui(); });
 $('#bFlecha').onclick = () => { S.flecha = !S.flecha; ui(); toast(S.flecha ? 'Las líneas acabarán en flecha' : 'Líneas sin flecha'); };
 $('#bOG').onclick = () => { S.og = !S.og; ui(); toast(S.og ? 'Previsto (OG): lo que dibujes saldrá discontinuo' : 'Situación actual (SITAC): trazo continuo'); };
-$('#bEstilo').onclick = e => popover(e.currentTarget, Object.entries(ESTILOS).map(([k, t]) => `<button class="it ${k === S.estilo ? 'on' : ''}" data-v="${k}">${esc(t)}</button>`).join(''), v => { S.estilo = v; ui(); toast(`Líneas: ${ESTILOS[v]}`); });
+function listaEstilos(act, cat) { return `<div style="max-height:min(70vh,520px);overflow-y:auto;display:flex;flex-direction:column;gap:2px">${estilosDe(cat).map(([k, v]) => `<button class="it ${k === act ? 'on' : ''}" data-v="${k}">${esc(v.n)}</button>`).join('')}</div>`; }
+$('#bEstilo').onclick = e => popover(e.currentTarget, listaEstilos(S.estilo, S.catalogo), v => {
+  S.estilo = v; const pre = EST[v].pre || {}; if (pre.color) S.color = pre.color; if (pre.w) S.grosor = pre.w; if (v !== 'normal') S.flecha = false;
+  ui(); if (S.herr !== 'seg' && S.herr !== 'free') ponerHerr('seg'); toast(`${EST[v].n}: dibuja la línea`);
+});
 
 function ui() {
   document.body.classList.toggle('lapiz', S.modo === 'lapiz');
@@ -658,7 +692,7 @@ function ui() {
 /* ---------- selección y edición ---------- */
 function seleccionar(id) { S.sel = id; pintarSel(); panelSel(); }
 function tocado(pt) {
-  const capas = ['pt-sym', 'pt-arrow', 'pt-lab', 'pt-zlab', 'pt-plab', 'zona-centro', 'lin', 'lin-og', 'ls-def', 'ls-aer-h', 'ls-aer-a', 'pol-line', 'zona-line', 'zona-line-d', 'pol-fill', 'zona-fill'];
+  const capas = ['pt-sym', 'pt-arrow', 'pt-lab', 'pt-zlab', 'pt-plab', 'zona-centro', 'lin', 'lin-og', 'lin-dd', 'lin-ld', 'lin-d-o', ...ESPACIOS.map(sp => 'ls-' + sp), 'pol-line', 'zona-line', 'zona-line-d', 'pol-fill', 'zona-fill'];
   const fs = map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: capas });
   return fs.length ? fs[0].properties.fid : null;
 }
@@ -667,10 +701,10 @@ function panelSel() {
   if (!f) { el.classList.add('hidden'); return; }
   const B = (a, i, t, cls) => `<button class="btn ${cls || ''}" data-a="${a}">${ico(i)}${t}</button>`;
   let h = '';
-  if (f.t === 'sym') { const d = findSym(f.cat, f.sid); h = `<span class="tit">${esc(d.nombre)}</span>${d.gom && d.gom.ed ? B('ti', 'text', 'Texto') : ''}${d.gom ? B('og', 'pencil', 'Previsto', f.og ? 'on' : '') : ''}${B('rotl', 'rotl', '')}${B('rotr', 'rotr', '')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}${B('etq', 'tag', 'Etiqueta')}`; }
+  if (f.t === 'sym') { const d = findSym(f.cat, f.sid); const gr = d.gom || d.rd; h = `<span class="tit">${esc(d.nombre)}</span>${gr && gr.ed ? B('ti', 'text', 'Texto') : ''}${gr ? B('og', 'pencil', 'Previsto', f.og ? 'on' : '') : ''}${d.rd && d.rd.ext ? B('ext', 'zona', 'Externo', f.ext ? 'on' : '') : ''}${B('rotl', 'rotl', '')}${B('rotr', 'rotr', '')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}${B('etq', 'tag', 'Etiqueta')}`; }
   else if (f.t === 'txt') h = `<span class="tit">Texto</span>${B('txt', 'edit', 'Editar')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}`;
   else if (f.t === 'lin' && f.modo === 'trk') h = `<span class="tit">${esc(f.nombre || 'Track')} · ${fmtD(largo(f.cs))}</span>${B('gpx', 'share', 'GPX')}${B('color', 'edit', 'Color')}`;
-  else if (f.t === 'lin') h = `<span class="tit">${esc(ESTILOS[f.estilo || 'normal'])}${f.flecha ? ' · flecha' : ''} · ${fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('estilo', 'line', 'Estilo')}${B('og', 'pencil', 'Previsto', f.og ? 'on' : '')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${(f.estilo || 'normal') === 'normal' ? B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '') : ''}`;
+  else if (f.t === 'lin') h = `<span class="tit">${esc(ESTILOS[f.estilo] || ESTILOS.normal)}${f.flecha ? ' · flecha' : ''} · ${fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('estilo', 'line', 'Estilo')}${B('og', 'pencil', 'Previsto', f.og ? 'on' : '')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${(EST[f.estilo] || EST.normal).trazo !== 'none' && !(EST[f.estilo] || {}).flecha ? B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '') : ''}`;
   else if (f.t === 'zona') h = `<span class="tit">${esc(TIPOZ[f.tipo] || 'Zona')} · radio ${fmtD(f.r)} · ${fmtA(Math.PI * f.r * f.r)}</span>${B('zona', 'edit', 'Editar zona')}`;
   else h = `<span class="tit">${esc(f.nombre || 'Sector')} · ${fmtA(area(f.cs))}</span>${B('sector', 'edit', 'Editar sector')}`;
   el.innerHTML = h + B('borrar', 'trash', 'Borrar', 'pri') + B('cerrar', 'x', '');
@@ -687,10 +721,11 @@ $('#selpanel').onclick = async e => {
   if (a === 'wmenos' || a === 'wmas') { commit(); f.w = Math.min(16, Math.max(2, f.w + (a === 'wmas' ? 2 : -2))); }
   if (a === 'flecha') { commit(); f.flecha = !f.flecha; }
   if (a === 'og') { commit(); f.og = !f.og; }
-  if (a === 'estilo') return popover(b, Object.entries(ESTILOS).map(([k, t]) => `<button class="it ${k === (f.estilo || 'normal') ? 'on' : ''}" data-v="${k}">${esc(t)}</button>`).join(''), v => { commit(); f.estilo = v; if (v !== 'normal') f.flecha = false; cambiado(); panelSel(); });
+  if (a === 'ext') { commit(); f.ext = !f.ext; }
+  if (a === 'estilo') return popover(b, listaEstilos(f.estilo || 'normal', f.cat || S.catalogo), v => { commit(); f.estilo = v; const pre = EST[v].pre || {}; if (pre.color) f.color = pre.color; if (pre.w) f.w = pre.w; if (v !== 'normal') f.flecha = false; cambiado(); panelSel(); });
   if (a === 'ti') {
     const d = findSym(f.cat, f.sid);
-    const r = await modal({ titulo: 'Texto del símbolo', cuerpo: `<label>Texto dentro del símbolo<input type="text" name="ti" value="${esc(f.ti != null ? f.ti : (d.gom.t || ''))}" maxlength="24"></label><p class="nota">Por ejemplo, el indicativo del medio (BUP, B1 Valdés, FF Zona N) o el número de personas.</p>`, botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }] });
+    const r = await modal({ titulo: 'Texto del símbolo', cuerpo: `<label>Texto dentro del símbolo<input type="text" name="ti" value="${esc(f.ti != null ? f.ti : ((d.gom || d.rd).t || ''))}" maxlength="24"></label><p class="nota">Por ejemplo, el indicativo del medio (BUP, B1 Valdés, FF Zona N) o el número de personas.</p>`, botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }] });
     if (r.v !== 'ok') return;
     commit(); f.ti = r.data.ti.trim();
   }
@@ -719,7 +754,54 @@ async function dlgSector(f) {
   if (r.v !== 'ok') return null;
   return { nombre: (r.data.nombre || '').trim() || 'S' + n, medios: (r.data.medios || '').trim(), color: r.data.color || S.color };
 }
-const ESTILOS = { normal: 'Línea / acción', defensiva: 'Línea defensiva (GOM)', 'aerea-h': 'Descarga desde helicóptero (GOM)', 'aerea-a': 'Descarga desde avión (GOM)' };
+// Estilos de línea por catálogo. trazo: solid | dash | dashdot | longdash | doble | banda | none. sym: icono repetido a lo largo (k, separación px, desplazamiento).
+const ROJO_RD = '#ff1a1a', NEGRO = '#111111', CIAN = '#00aeef';
+const EST = {
+  normal: { n: 'Línea / acción', cat: '*', trazo: 'solid' },
+  defensiva: { n: 'Línea defensiva', cat: 'gom', trazo: 'solid', w: 2.5, sym: { k: 'tri', sp: 24, off: -9 }, pre: { color: GOMC.rojo } },
+  'aerea-h': { n: 'Descarga de helicóptero', cat: 'gom rd38', trazo: 'none', sym: { k: 'ring', sp: 13 }, pre: { color: CIAN } },
+  'aerea-a': { n: 'Descarga de avión', cat: 'gom rd38', trazo: 'none', sym: { k: 'ell', sp: 19 }, pre: { color: CIAN } },
+  'aerea-r': { n: 'Descarga de avión con retardante', cat: 'gom rd38', trazo: 'none', sym: { k: 'ellx', sp: 19 }, pre: { color: CIAN } },
+  'per-act': { n: 'Perímetro activo', cat: 'rd38', trazo: 'solid', pre: { color: ROJO_RD, w: 3 } },
+  'per-est': { n: 'Perímetro estabilizado', cat: 'rd38', trazo: 'solid', sym: { k: 'tick', sp: 16 }, pre: { color: ROJO_RD, w: 3 } },
+  'per-pot': { n: 'Perímetro potencial', cat: 'rd38', trazo: 'dash', pre: { color: ROJO_RD, w: 3 } },
+  manual: { n: 'Línea manual', cat: 'rd38', trazo: 'solid', w: 2.5, sym: { k: 'tri', sp: 15, off: -5 }, pre: { color: NEGRO } },
+  mecanizada: { n: 'Línea mecanizada', cat: 'rd38', trazo: 'solid', w: 2, sym: { k: 'x', sp: 10 }, flecha: true, pre: { color: NEGRO, w: 3 } },
+  ataque: { n: 'Ataque directo', cat: 'rd38', trazo: 'solid', flecha: true, inicio: true, pre: { color: NEGRO, w: 4 } },
+  'fuego-tec': { n: 'Fuego técnico', cat: 'rd38', trazo: 'none', sym: { k: 'zig', sp: 14 }, pre: { color: NEGRO } },
+  eje: { n: 'Eje principal de propagación', cat: 'rd38', trazo: 'doble', flecha: true, pre: { color: ROJO_RD, w: 5 } },
+  'carrera-p': { n: 'Carrera principal', cat: 'rd38', trazo: 'solid', flecha: true, pre: { color: ROJO_RD, w: 9 } },
+  'carrera-s': { n: 'Carrera secundaria', cat: 'rd38', trazo: 'solid', flecha: true, pre: { color: ROJO_RD, w: 4 } },
+  oportunidad: { n: 'Zona de oportunidad', cat: 'rd38', trazo: 'banda', sym: { k: 'zx', sp: 12 }, pre: { color: '#7cc243' } },
+  critica: { n: 'Zona crítica', cat: 'rd38', trazo: 'banda', sym: { k: 'zv', sp: 13 }, pre: { color: ROJO_RD } },
+  electrica: { n: 'Línea eléctrica', cat: 'rd38', trazo: 'longdash', sym: { k: 'x', sp: 22 }, pre: { color: NEGRO, w: 4 } },
+  preventiva: { n: 'Infraestructura preventiva', cat: 'rd38', trazo: 'none', sym: { k: 'chev', sp: 9 }, pre: { color: NEGRO } },
+  via: { n: 'Vía de comunicación', cat: 'rd38', trazo: 'doble', pre: { color: NEGRO, w: 3 } },
+  cresta: { n: 'Cresta', cat: 'rd38', trazo: 'dashdot', pre: { color: NEGRO, w: 3 } },
+  vaguada: { n: 'Vaguada', cat: 'rd38', trazo: 'longdash', pre: { color: CIAN, w: 3 } }
+};
+const ESTILOS = Object.fromEntries(Object.entries(EST).map(([k, v]) => [k, v.n]));
+const estilosDe = cat => Object.entries(EST).filter(([, v]) => v.cat === '*' || v.cat.split(' ').includes(cat));
+const ESPACIOS = [...new Set(Object.values(EST).filter(v => v.sym).map(v => v.sym.sp))];
+function imgLinea(k, color, og) {
+  const id = `li:${k}:${color}:${og ? 1 : 0}`;
+  if (IMGC[id]) return registrar(id, IMGC[id]);
+  const D = DPR, dims = { tri: [22, 22], ring: [30, 30], ell: [40, 18], ellx: [40, 18], tick: [6, 22], x: [12, 12], chev: [10, 14], zig: [14, 10], zx: [12, 18], zv: [13, 16], bar: [6, 24] }[k] || [16, 16];
+  const w = dims[0] * D, h = dims[1] * D, c = mk(w, h), x = c.getContext('2d');
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  const linea = (lw, halo) => { if (halo !== false && !og) { x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = (lw + 2.5) * D; x.stroke(); } x.setLineDash(og ? [3 * D, 2.5 * D] : []); x.strokeStyle = color; x.lineWidth = lw * D; x.stroke(); x.setLineDash([]); };
+  x.beginPath();
+  if (k === 'tri') { x.moveTo(w * 0.08, h / 2); x.lineTo(w * 0.92, h / 2); x.lineTo(w / 2, h * 0.05); x.closePath(); if (og) { x.globalAlpha = 0.35; x.fillStyle = color; x.fill(); x.globalAlpha = 1; linea(1.5, false); } else { x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 1.5 * D; x.stroke(); x.fillStyle = color; x.fill(); } }
+  else if (k === 'ring' || k === 'ell' || k === 'ellx') { x.ellipse(w / 2, h / 2, w / 2 - 3 * D, h / 2 - 3 * D, 0, 0, 7); linea(2.5); if (k === 'ellx') { x.beginPath(); x.moveTo(w * 0.25, h * 0.25); x.lineTo(w * 0.75, h * 0.75); x.moveTo(w * 0.75, h * 0.25); x.lineTo(w * 0.25, h * 0.75); linea(2, false); } }
+  else if (k === 'tick' || k === 'bar') { x.moveTo(w / 2, 2 * D); x.lineTo(w / 2, h - 2 * D); linea(k === 'bar' ? 3.5 : 2.2); }
+  else if (k === 'x') { x.moveTo(3 * D, 3 * D); x.lineTo(w - 3 * D, h - 3 * D); x.moveTo(w - 3 * D, 3 * D); x.lineTo(3 * D, h - 3 * D); linea(2); }
+  else if (k === 'chev') { x.moveTo(2 * D, 2 * D); x.lineTo(w - 3 * D, h / 2); x.lineTo(2 * D, h - 2 * D); linea(2.2); }
+  else if (k === 'zig') { x.moveTo(0, h - 2 * D); x.lineTo(w / 2, 2 * D); x.lineTo(w, h - 2 * D); linea(3); }
+  else if (k === 'zx') { x.moveTo(1 * D, 2 * D); x.lineTo(w - 1 * D, h - 2 * D); x.moveTo(w - 1 * D, 2 * D); x.lineTo(1 * D, h - 2 * D); linea(2.4, false); }
+  else if (k === 'zv') { x.moveTo(1 * D, 2 * D); x.lineTo(w / 2, h - 2 * D); x.lineTo(w - 1 * D, 2 * D); linea(2.6, false); }
+  IMGC[id] = c;
+  return registrar(id, IMGC[id]);
+}
 const TIPOZ = { evac: 'Evacuación', conf: 'Confinamiento', otra: 'Zona de riesgo' };
 const COLZ = { evac: '#e8380d', conf: '#ff9800', otra: '#fdd835' };
 async function dlgZona(f) {
@@ -775,7 +857,7 @@ $('#drawpanel').onclick = async e => {
   if (b.dataset.a === 'cancelar') return cancelarDibujo();
   if (d.tipo === 'seg') {
     if (d.pts.length < 2) return toast('Hacen falta al menos 2 puntos');
-    commit(); anadir({ t: 'lin', modo: 'seg', cs: d.pts, color: S.color, w: S.grosor, flecha: S.flecha && S.estilo === 'normal', og: S.og, estilo: S.estilo });
+    commit(); anadir({ t: 'lin', modo: 'seg', cs: d.pts, color: S.color, w: S.grosor, flecha: S.flecha && S.estilo === 'normal', og: S.og, estilo: S.estilo, cat: S.catalogo });
   } else {
     if (d.pts.length < 3) return toast('Hacen falta al menos 3 vértices');
     const datos = await dlgSector(null); if (!datos) return;
@@ -857,7 +939,7 @@ function mover(e) {
 function arriba() {
   if (pulsacion) { clearTimeout(pulsacion.t); pulsacion = null; }
   if (trazo) {
-    if (trazo.pts.length > 1) { commit(); anadir({ t: 'lin', modo: 'free', cs: trazo.pts, color: S.color, w: S.grosor, flecha: S.flecha && S.estilo === 'normal', og: S.og, estilo: S.estilo }); }
+    if (trazo.pts.length > 1) { commit(); anadir({ t: 'lin', modo: 'free', cs: trazo.pts, color: S.color, w: S.grosor, flecha: S.flecha && S.estilo === 'normal', og: S.og, estilo: S.estilo, cat: S.catalogo }); }
     trazo = null; pintarTemp();
   }
   if (arrastre) {
@@ -1371,7 +1453,8 @@ async function hacerPNG(o) {
   if (o.leyenda) {
     const items = [], vistos = new Set();
     S.plan.features.forEach(f => {
-      if (f.t === 'sym') { const key = f.cat + ':' + f.sid + ':' + (f.og ? 1 : 0); if (vistos.has(key)) return; vistos.add(key); const d = findSym(f.cat, f.sid); items.push({ img: IMGC[imgSimbolo(f.cat, d, { og: f.og })], t: d.nombre + (f.og ? ' (previsto)' : '') }); }
+      if (f.t === 'sym') { const key = f.cat + ':' + f.sid + ':' + (f.og ? 1 : 0) + (f.ext ? 1 : 0); if (vistos.has(key)) return; vistos.add(key); const d = findSym(f.cat, f.sid); items.push({ img: IMGC[imgSimbolo(f.cat, d, { og: f.og, ext: f.ext })], t: d.nombre + (f.ext ? ' (externo)' : '') + (f.og ? ' (previsto)' : '') }); }
+      if (f.t === 'lin' && f.estilo && f.estilo !== 'normal') { const key = 'e:' + f.estilo + (f.og ? 1 : 0); if (!vistos.has(key)) { vistos.add(key); items.push({ col: f.color, t: (EST[f.estilo] ? EST[f.estilo].n : f.estilo) + (f.og ? ' (previsto)' : '') }); } }
       if (f.t === 'zona') items.push({ col: f.color, t: `${TIPOZ[f.tipo]} ${fmtD(f.r)}${f.titulo ? ' — ' + f.titulo : ''}` });
       if (f.t === 'pol') items.push({ col: f.color, t: f.nombre + ' · ' + fmtA(area(f.cs)) + (f.medios ? ' — ' + f.medios.split('\n')[0] : '') });
     });

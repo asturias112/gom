@@ -88,39 +88,57 @@ window.CATALOGOS = {
     ]
   },
 
+  // RD 38/2026, de 21 de enero (BOE núm. 20, 22/01/2026), Anexo IV, págs. 10458-10469.
+  // Colores: verde personas · rojo incendio · azul agua · amarillo otros riesgos · morado mando · negro no definido.
+  // Medios terrestres = triángulo amarillo; medios aéreos = rombo amarillo; externos = rodeados de un círculo (botón «Externo»).
+  // Las líneas (perímetros, línea manual, descargas, carreras...) están en el botón «Estilo» de la barra de dibujo.
   rd38: {
-    nombre: 'RD 38', largo: 'RD 38/2026 · Incendios forestales', provisional: true,
+    nombre: 'RD 38', largo: 'RD 38/2026 · Incendios forestales (Anexo IV)', provisional: false,
     categorias: [
-      { nombre: 'Incendio', simbolos: [
-        { id: 'pi', nombre: 'Punto de inicio', code: 'PI', shape: 'circle', color: '#b71c1c' },
-        { id: 'fs', nombre: 'Foco secundario', code: 'FS', shape: 'triangle', color: '#e8380d' },
-        { id: 'pc', nombre: 'Punto crítico', code: 'PC', shape: 'diamond', color: '#ff6f00' },
-        { id: 'zs', nombre: 'Zona de seguridad', code: 'ZS', shape: 'circle', color: '#2e7d32' },
-        { id: 'pob', nombre: 'Población amenazada', code: 'PB', shape: 'square', color: '#6a1b9a' }
+      { nombre: 'Escenario', simbolos: [
+        { id: 'inicio', nombre: 'Punto de inicio', rd: { f: 'inicio' } },
+        { id: 'nudo', nombre: 'Nudo de barranco', rd: { f: 'nudo' } },
+        { id: 'hidrante', nombre: 'Hidrante', rd: { f: 'hidrante' } },
+        { id: 'toma-lim', nombre: 'Punto de toma de agua limitada', rd: { f: 'toma-lim' } },
+        { id: 'toma-ilim', nombre: 'Punto de toma de agua ilimitada', rd: { f: 'toma-ilim' } },
+        { id: 'toma-sin', nombre: 'Punto de toma sin agua', rd: { f: 'toma-sin' } },
+        { id: 'casa', nombre: 'Construcción', rd: { f: 'casa' } },
+        { id: 'confin', nombre: 'Confinamiento', rd: { f: 'confin' } }
+      ]},
+      { nombre: 'Mando', simbolos: [
+        { id: 'pma', nombre: 'Puesto de Mando Avanzado (PMA)', rd: { f: 'pma', t: 'PMA', ed: true } },
+        { id: 'crm', nombre: 'Centro de Recepción de Medios (CRM)', rd: { f: 'crm', t: 'CRM', ed: true } },
+        { id: 'dte', nombre: 'Puesto móvil · Director Técnico de Extinción', rd: { f: 'movil', t: 'DE', ed: true } },
+        { id: 'uapma', nombre: 'Puesto móvil · Unidad de apoyo al PMA', rd: { f: 'movil', t: 'U', ed: true } }
       ]},
       { nombre: 'Terrestres', simbolos: [
-        { id: 'af', nombre: 'Autobomba forestal', code: 'AF', shape: 'square', color: '#d32f2f' },
-        { id: 'no', nombre: 'Nodriza', code: 'NO', shape: 'square', color: '#b71c1c' },
-        { id: 'brif', nombre: 'BRIF', code: 'BRIF', shape: 'rect', color: '#ef6c00' },
-        { id: 'cu', nombre: 'Cuadrilla', code: 'CU', shape: 'rect', color: '#f57c00' },
-        { id: 'mq', nombre: 'Maquinaria pesada', code: 'MQ', shape: 'square', color: '#6d4c41' },
-        { id: 'vm', nombre: 'Vehículo de mando', code: 'VM', shape: 'shield', color: '#1565c0' }
+        { id: 'b1', nombre: 'Brigada helitransportada tipo 1 · BRAVO 1', rd: { f: 'mmtt', t: 'B1', ext: true } },
+        { id: 'b2', nombre: 'Brigada helitransportada tipo 2 · BRAVO 2', rd: { f: 'mmtt', t: 'B2', ext: true } },
+        { id: 'b3', nombre: 'Brigada helitransportada tipo 3 · BRAVO 3', rd: { f: 'mmtt', t: 'B3', ext: true } },
+        { id: 'r1', nombre: 'Brigada terrestre tipo 1 · ROMEO 1', rd: { f: 'mmtt', t: 'R1', ext: true } },
+        { id: 'r2', nombre: 'Brigada terrestre tipo 2 · ROMEO 2', rd: { f: 'mmtt', t: 'R2', ext: true } },
+        { id: 'r3', nombre: 'Brigada terrestre tipo 3 · ROMEO 3', rd: { f: 'mmtt', t: 'R3', ext: true } },
+        { id: 'c1', nombre: 'Autobomba tipo 1 · CHARLIE 1', rd: { f: 'mmtt', t: 'C1', ext: true } },
+        { id: 'c2', nombre: 'Autobomba tipo 2 · CHARLIE 2', rd: { f: 'mmtt', t: 'C2', ext: true } },
+        { id: 'c3', nombre: 'Autobomba tipo 3 · CHARLIE 3', rd: { f: 'mmtt', t: 'C3', ext: true } },
+        { id: 'p', nombre: 'Maquinaria pesada · PAPA', rd: { f: 'mmtt', t: 'P', ext: true } }
       ]},
       { nombre: 'Aéreos', simbolos: [
-        { id: 'hb', nombre: 'Helicóptero bombardero', code: 'HB', shape: 'hex', color: '#c62828' },
-        { id: 'ht', nombre: 'Helicóptero de transporte', code: 'HT', shape: 'hex', color: '#1565c0' },
-        { id: 'aa', nombre: 'Avión anfibio', code: 'AA', shape: 'hex', color: '#00838f' },
-        { id: 'act', nombre: 'Avión de carga en tierra', code: 'ACT', shape: 'hex', color: '#00695c' },
-        { id: 'aco', nombre: 'Coordinación aérea', code: 'ACO', shape: 'hex', color: '#37474f' },
-        { id: 'dr', nombre: 'Dron', code: 'DR', shape: 'hex', color: '#5d4037' }
+        { id: 'k', nombre: 'Helicóptero bombardero tipo 1 · KILO', rd: { f: 'mmaa', t: 'K', ext: true } },
+        { id: 'm', nombre: 'Helicóptero bombardero tipo 2 · MIKE', rd: { f: 'mmaa', t: 'M', ext: true } },
+        { id: 'l', nombre: 'Helicóptero bombardero tipo 3 · LIMA', rd: { f: 'mmaa', t: 'L', ext: true } },
+        { id: 'foca', nombre: 'Avión anfibio tipo 1 · FOCA', rd: { f: 'mmaa', t: 'FOCA', ext: true } },
+        { id: 'a', nombre: 'Avión anfibio tipo 2 · ALFA', rd: { f: 'mmaa', t: 'A', ext: true } },
+        { id: 't', nombre: 'Avión de carga en tierra · TANGO', rd: { f: 'mmaa', t: 'T', ext: true } },
+        { id: 'aco', nombre: 'Aeronave de coordinación tipo 1 · ACO', rd: { f: 'mmaa', t: 'ACO', ext: true } },
+        { id: 'h', nombre: 'Aeronave de coordinación tipo 2 · HOTEL', rd: { f: 'mmaa', t: 'H', ext: true } },
+        { id: 'i', nombre: 'Aeronave pilotada por control remoto (RPAS) · INDIA', rd: { f: 'mmaa', t: 'I', ext: true } },
+        { id: 'form', nombre: 'Formación de medios aéreos', rd: { f: 'formacion', ext: true } }
       ]},
-      { nombre: 'Infraestructura', simbolos: [
-        { id: 'pma', nombre: 'PMA', code: 'PMA', shape: 'shield', color: '#1565c0' },
-        { id: 'hp', nombre: 'Helipuerto', code: 'HP', shape: 'circle', color: '#6a1b9a' },
-        { id: 'pa', nombre: 'Punto de agua', code: 'PA', shape: 'circle', color: '#0277bd' },
-        { id: 'pe', nombre: 'Punto de encuentro', code: 'PE', shape: 'circle', color: '#2e7d32' },
-        { id: 'bm', nombre: 'Base de medios', code: 'BM', shape: 'hex', color: '#455a64' },
-        { id: 'cr', nombre: 'Corte de carretera', code: 'CR', shape: 'diamond', color: '#c62828' }
+      { nombre: 'Externos', simbolos: [
+        { id: 'guci', nombre: 'Medio externo (no de extinción) · Guardia Civil', rd: { f: 'servicio', c: 'negro', t: 'GUCI', ed: true } },
+        { id: 'san', nombre: 'Medio externo (no de extinción) · sanitarios', rd: { f: 'servicio', c: 'verde', t: 'SANITARIOS', ed: true } },
+        { id: 'otro', nombre: 'Medio externo (no de extinción) · otro', rd: { f: 'servicio', c: 'negro', t: 'UME', ed: true } }
       ]}
     ]
   },
