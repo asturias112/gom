@@ -23,3 +23,13 @@ Editar `catalogos.js`. A cada símbolo se le puede añadir `src: 'simbolos/<cata
 
 ## Ficheros
 `index.html` (interfaz) · `app.js` (lógica) · `catalogos.js` (símbolos) · `sw.js` (instalable) · `lib/` (MapLibre GL JS 4.7.1, licencia BSD-3).
+
+---
+
+# Control ERA (carpeta `era/`)
+
+Control de aire de los equipos de respiración autónoma por binomios, para el mando de la intervención. Diseñada para móvil en vertical.
+
+**Abrir:** https://asturias112.github.io/gom/era/ · En Chrome de Android: menú ⋮ → *Añadir a pantalla de inicio*.
+
+Funciona sin cobertura una vez abierta. Los datos se guardan solo en el móvil; el registro se comparte o descarga al cerrar la intervención. El criterio de retirada está pendiente de validar por el SEPA.

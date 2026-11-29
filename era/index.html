@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#1b2b3d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Control ERA · SEPA</title>
+<style>
+:root{
+  --azul:#2F4A68; --azul2:#1b2b3d; --fondo:#0f1720; --card:#18232f; --borde:#2c3b4c;
+  --txt:#eef2f6; --gris:#9aa8b6; --verde:#2fae66; --ambar:#f0a020; --rojo:#e3262e; --celeste:#3d8fd6;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--fondo);color:var(--txt);font-family:Verdana,system-ui,sans-serif;font-size:15px}
+button{font-family:inherit;cursor:pointer}
+header{position:sticky;top:0;z-index:5;background:var(--azul2);border-bottom:2px solid var(--azul);padding:8px 10px}
+.hrow{display:flex;align-items:center;gap:8px}
+.htitle{font-weight:bold;font-size:17px;flex:1;line-height:1.15}.htitle small{display:block;font-weight:normal;font-size:11px;color:var(--gris)}
+.logo{height:44px;width:auto;background:#fff;border-radius:8px;padding:3px 5px}
+.hbtn{background:var(--azul);color:#fff;border:0;border-radius:8px;padding:8px 10px;font-size:14px}
+.stats{display:flex;gap:10px;margin-top:6px;font-size:13px;color:var(--gris);flex-wrap:wrap;align-items:center}
+.stats b{color:var(--txt);font-size:18px}
+.pill{border-radius:20px;padding:2px 8px;font-size:12px;border:1px solid var(--borde)}
+.pill.on{border-color:var(--verde);color:var(--verde)}
+.pill.off{border-color:var(--ambar);color:var(--ambar)}
+.demo{background:var(--ambar);color:#000;text-align:center;font-weight:bold;font-size:12px;padding:3px}
+.sectores{display:flex;gap:6px;overflow-x:auto;padding:8px 10px 0}
+.chip{white-space:nowrap;border:1px solid var(--borde);background:var(--card);color:var(--txt);border-radius:20px;padding:7px 12px;font-size:14px}
+.chip.sel{background:var(--azul);border-color:#5d7fa6}
+main{padding:10px;padding-bottom:110px}
+.vacio{color:var(--gris);text-align:center;margin-top:30px;line-height:1.6}
+.vacio img{width:220px;max-width:70%;background:#fff;border-radius:14px;padding:10px;margin-bottom:14px}
+.card{background:var(--card);border:2px solid var(--borde);border-radius:14px;margin-bottom:12px;overflow:hidden}
+.card.ok{border-color:#245a3c}
+.card.pronto{border-color:var(--ambar)}
+.card.control{border-color:var(--ambar);animation:parpA 1s infinite}
+.card.retirada{border-color:var(--rojo);animation:parpR .8s infinite}
+.card.saliendo{border-color:var(--celeste)}
+@keyframes parpR{50%{background:#4a1316}}
+@keyframes parpA{50%{background:#3d2e0e}}
+.ctop{display:flex;align-items:center;gap:8px;padding:8px 10px 0}
+.sector{background:var(--azul);border-radius:6px;padding:2px 8px;font-size:12px;font-weight:bold}
+.estado{margin-left:auto;font-weight:bold;font-size:13px;padding:3px 8px;border-radius:6px}
+.e-ok{background:#1f4d33;color:#bff0d2}.e-pronto{background:var(--ambar);color:#000}
+.e-control{background:var(--ambar);color:#000}.e-retirada{background:var(--rojo);color:#fff}
+.e-saliendo{background:var(--celeste);color:#fff}.e-fuera{background:#333;color:#ccc}
+.nombres{padding:4px 10px 0;font-size:17px;font-weight:bold}
+.live{padding:4px 10px 8px}
+.tiempos{font-size:13px;color:var(--gris);display:flex;gap:12px;flex-wrap:wrap}
+.tiempos b{color:var(--txt)}
+table.pr{width:100%;border-collapse:collapse;margin-top:6px;font-size:14px}
+table.pr th{color:var(--gris);font-weight:normal;font-size:11px;text-align:left;padding:2px 4px}
+table.pr td{padding:4px;border-top:1px solid var(--borde)}
+table.pr tr.lim td{color:#ffb3b6;font-weight:bold}
+.aviso{margin-top:6px;font-size:14px;font-weight:bold}
+.aviso.r{color:#ff7a80}.aviso.a{color:var(--ambar)}.aviso.v{color:#8fe0b0}.aviso.g{color:var(--gris);font-weight:normal}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 8px 8px}
+.b{border:0;border-radius:10px;padding:16px 6px;font-size:16px;font-weight:bold;color:#fff;min-height:56px}
+.b-lleg{background:#2b6cb0}.b-ctrl{background:#556b82}.b-avis{background:var(--ambar);color:#000}.b-sal{background:var(--verde)}
+.b.full{grid-column:1/3}
+.mini{display:flex;gap:6px;padding:0 8px 8px}
+.mini button{flex:1;background:transparent;border:1px solid var(--borde);color:var(--gris);border-radius:8px;padding:8px;font-size:13px}
+.fab{position:fixed;left:10px;right:10px;bottom:12px;z-index:6;background:var(--rojo);color:#fff;border:0;border-radius:14px;padding:18px;font-size:19px;font-weight:bold;box-shadow:0 4px 16px #000a}
+.fuera-t{color:var(--gris);font-size:13px;margin:18px 2px 6px;border-top:1px solid var(--borde);padding-top:10px}
+.modal{position:fixed;inset:0;background:#000c;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#1d2a38;width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:14px;max-height:92vh;overflow:auto}
+.sheet h2{margin:0 0 4px;font-size:18px}
+.sub{color:var(--gris);font-size:13px;margin-bottom:10px}
+label{display:block;font-size:13px;color:var(--gris);margin:10px 0 4px}
+input,textarea{width:100%;background:#0f1720;color:var(--txt);border:1px solid var(--borde);border-radius:10px;padding:12px;font-size:18px;font-family:inherit}
+input.big{font-size:28px;text-align:center;font-weight:bold}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acciones{display:flex;gap:8px;margin-top:14px}
+.acciones button{flex:1;border:0;border-radius:10px;padding:15px;font-size:16px;font-weight:bold}
+.ok-b{background:var(--verde);color:#fff}.cn-b{background:#3a4a5c;color:#fff}.rj-b{background:var(--rojo);color:#fff}
+.err{color:#ff7a80;font-size:13px;margin-top:8px;min-height:16px}
+.chipsel{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+pre{white-space:pre-wrap;background:#0f1720;border:1px solid var(--borde);border-radius:10px;padding:10px;font-size:12px;max-height:45vh;overflow:auto}
+.nota{font-size:12px;color:var(--gris);line-height:1.5;margin-top:10px}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:10px;border-radius:8px;border:1px solid var(--borde);background:var(--card);color:var(--txt)}
+.seg button.sel{background:var(--azul)}
+.ver{color:var(--gris);font-size:11px;text-align:center;margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <img class="logo" alt="SEPA" src="logo.png">
+    <div class="htitle">Control ERA<small>SEPA</small></div>
+    <button class="hbtn" data-a="registro">Registro</button>
+    <button class="hbtn" data-a="config">⚙</button>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+<div id="demo"></div>
+<div class="sectores" id="sectores"></div>
+<main id="lista"></main>
+<button class="fab" data-a="nuevo">＋ ENTRADA DE BINOMIO</button>
+<div id="modal"></div>
+
+<script>
+const VERSION='1.0 (29/11/2026)';
+/* ============ ESTADO ============ */
+const KEY='sepa_control_era_v1';
+let MEM=null;
+function fresh(){return{
+  cfg:{reserva:50,vol:6.8,carga:300,marcas:'10,20',margen:5,tmax:'',preaviso:5,sonido:true,speed:1},
+  clk:{r:Date.now(),s:Date.now()},
+  inicio:Date.now(), bins:[], hist:[]
+}}
+function load(){try{const t=localStorage.getItem(KEY);if(t)return JSON.parse(t)}catch(e){} return MEM}
+function save(){MEM=S;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let S=load()||fresh();
+let filtro='Todos';
+
+/* Reloj (permite acelerar para pruebas) */
+function now(){return S.clk.s+(Date.now()-S.clk.r)*S.cfg.speed}
+function setSpeed(v){const n=now();S.clk={r:Date.now(),s:n};S.cfg.speed=v;save()}
+
+/* ============ UTILIDADES ============ */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hh=t=>{if(!t)return'—';return new Date(t).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'})};
+const hm=t=>{if(!t)return'—';return new Date(t).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})};
+function dur(ms){if(ms==null||!isFinite(ms))return'—';const neg=ms<0;ms=Math.abs(ms);const s=Math.floor(ms/1000),m=Math.floor(s/60),x=s%60;return(neg?'-':'')+m+':'+String(x).padStart(2,'0')}
+const marcas=()=>String(S.cfg.marcas).split(/[,; ]+/).map(Number).filter(x=>x>0).sort((a,b)=>a-b);
+
+/* ============ CÁLCULO ============ */
+function serie(b,k){
+  const pts=[{t:b.tE,p:b.pIni[k],tipo:'entrada'}];
+  b.lect.forEach(l=>{if(l.p[k]!=null)pts.push({t:l.t,p:l.p[k],tipo:l.tipo})});
+  return pts;
+}
+function calcB(b,k,T){
+  const R=+S.cfg.reserva, pts=serie(b,k), last=pts[pts.length-1];
+  let rate=null; // bar/min
+  if(pts.length>=2){
+    const a=pts[pts.length-2], dt=(last.t-a.t)/60000;
+    if(dt>=0.5 && a.p>last.p) rate=(a.p-last.p)/dt;
+    else{const f=pts[0],dt2=(last.t-f.t)/60000; if(dt2>=0.5&&f.p>last.p) rate=(f.p-last.p)/dt2;}
+  }
+  const pEst=rate?Math.max(0,last.p-rate*(T-last.t)/60000):last.p;
+  const lleg=b.lect.find(l=>l.tipo==='llegada');
+  const pLleg=lleg?lleg.p[k]:null;
+  // Umbral: lo gastado en llegar + reserva. Antes de llegar: punto de equilibrio (pIni+R)/2
+  const umbral=pLleg!=null?(b.pIni[k]-pLleg)+R:(b.pIni[k]+R)/2;
+  const minRet=rate?(pEst-umbral)/rate:null;
+  return{nombre:b.n[k],pIni:b.pIni[k],last,rate,pEst,umbral,minRet,ret:pEst<=umbral};
+}
+function marcasEstado(b,T){
+  const mg=(+S.cfg.margen)*60000, lects=b.lect.map(l=>l.t);
+  let pendiente=null, proxima=null;
+  for(const m of marcas()){
+    const due=b.tE+m*60000;
+    if(lects.some(t=>t>=due-mg))continue;
+    if(T>=due){if(pendiente==null)pendiente=m}
+    else if(proxima==null){proxima={m,due}}
+  }
+  return{pendiente,proxima};
+}
+function calc(b){
+  const T=b.tS||now();
+  const c=[calcB(b,0,T),calcB(b,1,T)];
+  const key=x=>x.minRet!=null?x.minRet:(x.pEst-x.umbral)/5;
+  const lim=key(c[1])<key(c[0])?1:0;
+  const tmax=+S.cfg.tmax;
+  const porTiempo=tmax>0 && (T-b.tE)>=tmax*60000;
+  const ret=c[0].ret||c[1].ret||porTiempo;
+  const mr=c[lim].minRet;
+  const minTmax=tmax>0?(b.tE+tmax*60000-T)/60000:null;
+  const minRet=[mr,minTmax].filter(x=>x!=null).reduce((a,x)=>Math.min(a,x),Infinity);
+  const me=marcasEstado(b,T);
+  let est;
+  if(b.tS)est='fuera';
+  else if(b.tA)est='saliendo';
+  else if(ret)est='retirada';
+  else if(me.pendiente!=null)est='control';
+  else if(isFinite(minRet)&&minRet<=+S.cfg.preaviso)est='pronto';
+  else est='ok';
+  return{c,lim,ret,porTiempo,minRet,me,est,T};
+}
+
+/* ============ SONIDO / VIBRACIÓN / PANTALLA ============ */
+let AC=null;
+function unlockAudio(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
+document.addEventListener('pointerdown',unlockAudio);
+function pitido(tipo){
+  if(!S.cfg.sonido)return;
+  try{
+    if(AC){
+      const seq=tipo==='r'?[0,.25,.5,.75]:[0,.35];
+      seq.forEach(d=>{const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=tipo==='r'?1200:800;
+        g.gain.value=.25;o.connect(g);g.connect(AC.destination);o.start(AC.currentTime+d);o.stop(AC.currentTime+d+.18)});
+    }
+  }catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(tipo==='r'?[400,150,400,150,400]:[250,120,250])}catch(e){}
+}
+let WL=null, WLst='—';
+async function wake(dentro){
+  if(!('wakeLock' in navigator)){WLst='no disponible';return}
+  if(dentro>0 && !WL && document.visibilityState==='visible'){
+    try{WL=await navigator.wakeLock.request('screen');WLst='ON';WL.addEventListener('release',()=>{WL=null;WLst='OFF'})}
+    catch(e){WLst='bloqueada'}
+  }else if(dentro===0 && WL){try{WL.release()}catch(e){}WL=null;WLst='OFF'}
+  else if(dentro===0)WLst='OFF';
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()});
+
+/* ============ RENDER ============ */
+function sectoresUsados(){return[...new Set(S.bins.map(b=>b.sector).filter(Boolean))]}
+function render(){
+  const sec=sectoresUsados();
+  if(filtro!=='Todos'&&!sec.includes(filtro))filtro='Todos';
+  $('sectores').innerHTML=sec.length>1?['Todos',...sec].map(s=>`<button class="chip ${s===filtro?'sel':''}" data-a="filtro" data-v="${esc(s)}">${esc(s)}</button>`).join(''):'';
+  const vis=S.bins.filter(b=>filtro==='Todos'||b.sector===filtro);
+  const dentro=vis.filter(b=>!b.tS), fuera=vis.filter(b=>b.tS);
+  let h='';
+  if(!S.bins.length)h=`<div class="vacio"><img src="logo.png" alt=""><br>Sin binomios registrados.<br>Pulsa <b>＋ ENTRADA DE BINOMIO</b> cuando un binomio entre con ERA.</div>`;
+  h+=dentro.map(cardHTML).join('');
+  if(fuera.length)h+=`<div class="fuera-t">Han salido (${fuera.length})</div>`+fuera.map(cardHTML).join('');
+  $('lista').innerHTML=h;
+  $('demo').innerHTML=S.cfg.speed!==1?`<div class="demo">MODO PRUEBA · reloj acelerado ×${S.cfg.speed} — no usar en intervención real</div>`:'';
+  tick();
+}
+function cardHTML(b){
+  let btns='';
+  if(!b.tS){
+    const lleg=b.lect.some(l=>l.tipo==='llegada');
+    const L=[];
+    if(!lleg)L.push(`<button class="b b-lleg" data-a="lect" data-t="llegada" data-id="${b.id}">LLEGADA<br><small>a zona</small></button>`);
+    L.push(`<button class="b b-ctrl" data-a="lect" data-t="control" data-id="${b.id}">CONTROL<br><small>presión</small></button>`);
+    if(!b.tA)L.push(`<button class="b b-avis" data-a="aviso" data-id="${b.id}">AVISO RETIRADA</button>`);
+    L.push(`<button class="b b-sal${L.length%2===0?' full':''}" data-a="salida" data-id="${b.id}">SALIDA</button>`);
+    btns=`<div class="btns">${L.join('')}</div>`;
+  }
+  return`<div class="card" id="c_${b.id}">
+    <div class="ctop"><span class="sector">${esc(b.sector||'Sin sector')}</span><span class="estado" id="e_${b.id}"></span></div>
+    <div class="nombres">${esc(b.n[0])} · ${esc(b.n[1])}</div>
+    <div class="live" id="l_${b.id}"></div>
+    ${btns}
+    <div class="mini">
+      <button data-a="notas" data-id="${b.id}">📝 Observaciones${b.obs?' ●':''}</button>
+      ${b.undo.length?`<button data-a="deshacer" data-id="${b.id}">↶ Deshacer</button>`:''}
+    </div>
+  </div>`;
+}
+const ETQ={ok:'EN CURSO',pronto:'RETIRADA PRÓXIMA',control:'PEDIR PRESIÓN',retirada:'¡ORDENAR RETIRADA!',saliendo:'SALIENDO',fuera:'FUERA'};
+const avisados={};
+function tick(){
+  let dentro=0,bins=0,alarmaR=false,alarmaC=false;
+  S.bins.forEach(b=>{
+    const r=calc(b);
+    if(!b.tS){dentro+=2;bins++}
+    if(r.est==='retirada')alarmaR=true;
+    if(r.est==='control'){const k=b.id+'_m'+r.me.pendiente;if(!avisados[k]){avisados[k]=1;alarmaC=true}}
+    const card=$('c_'+b.id);
+    if(!card)return;
+    card.className='card '+r.est;
+    const e=$('e_'+b.id);e.className='estado e-'+r.est;e.textContent=ETQ[r.est];
+    const lleg=b.lect.find(l=>l.tipo==='llegada');
+    let h=`<div class="tiempos">
+      <span>Entrada <b>${hm(b.tE)}</b></span>
+      <span>Dentro <b>${dur(r.T-b.tE)}</b></span>
+      <span>Llegada a zona <b>${lleg?dur(lleg.t-b.tE):'—'}</b></span>
+      ${b.tA?`<span>Aviso <b>${hm(b.tA)}</b></span>`:''}
+      ${b.tS?`<span>Salida <b>${hm(b.tS)}</b></span>`:''}
+    </div>
+    <table class="pr"><tr><th></th><th>Inicial</th><th>Última</th><th>Estimada</th><th>Retirar a</th></tr>
+    ${r.c.map((c,k)=>`<tr class="${k===r.lim&&!b.tS?'lim':''}"><td>${esc(c.nombre.split(' ')[0])}</td><td>${c.pIni}</td>
+      <td>${c.last.p}<br><small style="color:var(--gris)">${hm(c.last.t)}</small></td>
+      <td>${Math.round(c.pEst)}${c.rate?`<br><small style="color:var(--gris)">${c.rate.toFixed(1)} bar/min</small>`:''}</td>
+      <td>${Math.round(c.umbral)}</td></tr>`).join('')}
+    </table>`;
+    if(b.tS)h+=`<div class="aviso g">Tiempo total con ERA: ${dur(b.tS-b.tE)}</div>`;
+    else if(b.tA)h+=`<div class="aviso v">Retirada avisada a las ${hm(b.tA)} · pulsar SALIDA cuando salgan</div>`;
+    else{
+      if(r.ret)h+=`<div class="aviso r">⚠ ${r.porTiempo?'Tiempo máximo alcanzado':'Presión estimada ≤ presión de retirada'} — ordenar salida</div>`;
+      else if(isFinite(r.minRet))h+=`<div class="aviso ${r.est==='pronto'?'a':'v'}">Retirada estimada en ${dur(r.minRet*60000)} (limita ${esc(r.c[r.lim].nombre.split(' ')[0])})</div>`;
+      else h+=`<div class="aviso g">Sin consumo medido aún: la estimación empieza con la primera lectura tras la entrada</div>`;
+      if(r.me.pendiente!=null)h+=`<div class="aviso a">⏱ Control ${r.me.pendiente}' pendiente — pedir presión por radio</div>`;
+      else if(r.me.proxima)h+=`<div class="aviso g">Próximo control ${r.me.proxima.m}' en ${dur(r.me.proxima.due-r.T)}</div>`;
+    }
+    $('l_'+b.id).innerHTML=h;
+  });
+  $('stats').innerHTML=`<span>Dentro: <b>${dentro}</b> efectivos · <b>${bins}</b> binomios</span>
+    <span>${hm(now())}</span>
+    <span class="pill ${WLst==='ON'?'on':'off'}">Pantalla fija: ${WLst}</span>`;
+  wake(dentro);
+  const t=Date.now();
+  if(alarmaR && (!tick.lr || t-tick.lr>8000)){tick.lr=t;pitido('r')}
+  else if(alarmaC)pitido('c');
+}
+setInterval(tick,1000);
+
+/* ============ MODALES ============ */
+function abrir(h){$('modal').innerHTML=`<div class="modal" data-a="fondo"><div class="sheet">${h}</div></div>`;const i=$('modal').querySelector('input');if(i)setTimeout(()=>i.focus(),80)}
+function cerrar(){$('modal').innerHTML=''}
+const binId=id=>S.bins.find(b=>b.id===id);
+
+function modalNuevo(){
+  const sec=sectoresUsados();
+  abrir(`<h2>Entrada de binomio</h2><div class="sub">La hora de entrada se registra al pulsar ENTRAR.</div>
+  <div class="dos"><div><label>Bombero 1</label><input id="n1" autocomplete="off"></div><div><label>Bombero 2</label><input id="n2" autocomplete="off"></div></div>
+  <div class="dos"><div><label>Presión inicial B1 (bar)</label><input id="p1" class="big" type="number" inputmode="numeric" placeholder="${S.cfg.carga}"></div>
+  <div><label>Presión inicial B2 (bar)</label><input id="p2" class="big" type="number" inputmode="numeric" placeholder="${S.cfg.carga}"></div></div>
+  <label>Zona / sector</label><input id="sec" value="${esc(sec[sec.length-1]||'')}" placeholder="p. ej. Planta 1, Sector A" autocomplete="off">
+  ${sec.length?`<div class="chipsel">${sec.map(s=>`<button class="chip" data-a="setsec" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div>`:''}
+  <div class="err" id="err"></div>
+  <div class="acciones"><button class="cn-b" data-a="cerrar">Cancelar</button><button class="ok-b" data-a="entrar">ENTRAR</button></div>`);
+}
+function entrar(){
+  const t=now();
+  const n1=$('n1').value.trim(),n2=$('n2').value.trim();
+  const p1=$('p1').value===''?NaN:+$('p1').value, p2=$('p2').value===''?NaN:+$('p2').value;
+  if(!n1||!n2)return $('err').textContent='Faltan los nombres.';
+  if(!(p1>0&&p1<=330)||!(p2>0&&p2<=330))return $('err').textContent='Presiones iniciales: comprobar en el manómetro (1–330 bar).';
+  S.bins.push({id:'b'+t.toString(36)+Math.random().toString(36).slice(2,5),n:[n1,n2],pIni:[p1,p2],sector:$('sec').value.trim(),
+    tE:t,tA:null,tS:null,lect:[],obs:'',undo:[]});
+  save();cerrar();render();
+}
+function modalLect(id,tipo){
+  const b=binId(id),t=now();
+  abrir(`<h2>${tipo==='llegada'?'Llegada a zona de trabajo':'Control de presión'}</h2>
+  <div class="sub">${esc(b.n[0])} · ${esc(b.n[1])} — hora registrada: <b>${hh(t)}</b>${tipo==='llegada'?` (tardaron ${dur(t-b.tE)})`:''}</div>
+  <div class="dos"><div><label>${esc(b.n[0])} (bar)</label><input id="q1" class="big" type="number" inputmode="numeric"></div>
+  <div><label>${esc(b.n[1])} (bar)</label><input id="q2" class="big" type="number" inputmode="numeric"></div></div>
+  <div class="nota">Si solo comunica uno, deja el otro en blanco.</div>
+  <div class="err" id="err"></div>
+  <div class="acciones"><button class="cn-b" data-a="cerrar">Cancelar</button><button class="ok-b" data-a="guardarlect" data-id="${id}" data-t="${tipo}" data-h="${t}">GUARDAR</button></div>`);
+}
+function guardarLect(id,tipo,t){
+  const b=binId(id);
+  const v=x=>x===''?null:+x;
+  const q=[v($('q1').value),v($('q2').value)];
+  if(q[0]==null&&q[1]==null)return $('err').textContent='Introduce al menos una presión.';
+  for(let k=0;k<2;k++){if(q[k]!=null){
+    if(!(q[k]>=0&&q[k]<=330))return $('err').textContent='Presión fuera de rango.';
+    const ult=serie(b,k).pop().p;
+    if(q[k]>ult+5)return $('err').textContent=`${b.n[k]}: ${q[k]} bar es mayor que la última lectura (${ult}). Revisa el dato.`;
+  }}
+  b.lect.push({t,tipo,p:q});b.lect.sort((a,c)=>a.t-c.t);b.undo.push({a:'lect',t});
+  save();cerrar();render();
+}
+function aviso(id){const b=binId(id);b.tA=now();b.undo.push({a:'aviso'});save();render()}
+function salida(id){
+  const b=binId(id);
+  abrir(`<h2>Salida del binomio</h2><div class="sub">${esc(b.n[0])} · ${esc(b.n[1])} — se registrará la hora al confirmar.</div>
+  <div class="acciones"><button class="cn-b" data-a="cerrar">Cancelar</button><button class="ok-b" data-a="salidaok" data-id="${id}">HAN SALIDO</button></div>`);
+}
+function salidaOk(id){const b=binId(id);b.tS=now();if(!b.tA){b.tA=b.tS;b.undo.push({a:'aviso'})}b.undo.push({a:'salida'});save();cerrar();render()}
+function deshacer(id){
+  const b=binId(id),u=b.undo[b.undo.length-1];if(!u)return;
+  const txt={lect:'la última lectura de presión',aviso:'el aviso de retirada',salida:'la salida'}[u.a];
+  abrir(`<h2>Deshacer</h2><div class="sub">Se eliminará ${txt} de ${esc(b.n[0])} · ${esc(b.n[1])}.</div>
+  <div class="acciones"><button class="cn-b" data-a="cerrar">Cancelar</button><button class="rj-b" data-a="deshacerok" data-id="${id}">DESHACER</button></div>`);
+}
+function deshacerOk(id){
+  const b=binId(id),u=b.undo.pop();
+  if(u.a==='lect'){const i=b.lect.findIndex(l=>l.t===u.t);if(i>=0)b.lect.splice(i,1)}
+  if(u.a==='aviso')b.tA=null;
+  if(u.a==='salida')b.tS=null;
+  save();cerrar();render();
+}
+function notas(id){const b=binId(id);
+  abrir(`<h2>Observaciones</h2><div class="sub">${esc(b.n[0])} · ${esc(b.n[1])}</div>
+  <textarea id="obs" rows="5">${esc(b.obs)}</textarea>
+  <div class="acciones"><button class="cn-b" data-a="cerrar">Cancelar</button><button class="ok-b" data-a="notasok" data-id="${id}">GUARDAR</button></div>`)}
+function notasOk(id){binId(id).obs=$('obs').value;save();cerrar();render()}
+
+function modalConfig(){
+  const c=S.cfg;
+  abrir(`<h2>Configuración</h2>
+  <div class="dos"><div><label>Reserva de seguridad (bar)</label><input id="c_res" type="number" inputmode="numeric" value="${c.reserva}"></div>
+  <div><label>Preaviso de retirada (min)</label><input id="c_pre" type="number" inputmode="numeric" value="${c.preaviso}"></div></div>
+  <div class="dos"><div><label>Botella (litros)</label><input id="c_vol" type="number" step="0.1" inputmode="decimal" value="${c.vol}"></div>
+  <div><label>Presión de carga (bar)</label><input id="c_car" type="number" inputmode="numeric" value="${c.carga}"></div></div>
+  <label>Controles programados (min desde la entrada)</label><input id="c_mar" value="${esc(c.marcas)}">
+  <div class="dos"><div><label>Un contacto dentro de los X min previos anula el control</label><input id="c_mg" type="number" inputmode="numeric" value="${c.margen}"></div>
+  <div><label>Tiempo máximo dentro (min, vacío = sin límite)</label><input id="c_tmx" type="number" inputmode="numeric" value="${c.tmax}"></div></div>
+  <label>Sonido y vibración</label>
+  <div class="seg"><button class="${c.sonido?'sel':''}" data-a="son" data-v="1">Sí</button><button class="${!c.sonido?'sel':''}" data-a="son" data-v="0">No</button></div>
+  <label>Reloj (solo para pruebas en despacho)</label>
+  <div class="seg">${[1,10,60].map(v=>`<button class="${c.speed===v?'sel':''}" data-a="vel" data-v="${v}">×${v}</button>`).join('')}</div>
+  <div class="nota"><b>Criterio de retirada (pendiente de validar por el SEPA):</b> se avisa cuando la presión estimada del bombero que antes llegue a su límite baja de <i>lo que gastó en llegar a la zona + la reserva</i>. Antes de comunicar la llegada se usa el punto medio (presión inicial + reserva) / 2. La presión estimada se extrapola con el consumo entre las dos últimas lecturas. Si hay tiempo máximo, también se avisa al alcanzarlo.</div>
+  <div class="acciones"><button class="cn-b" data-a="cerrar">Cancelar</button><button class="ok-b" data-a="configok">GUARDAR</button></div>
+  <div class="ver">Control ERA · versión ${VERSION}</div>`);
+}
+function configOk(){
+  const c=S.cfg;
+  c.reserva=+$('c_res').value||50;c.preaviso=+$('c_pre').value||0;c.vol=+$('c_vol').value||6.8;c.carga=+$('c_car').value||300;
+  c.marcas=$('c_mar').value;c.margen=+$('c_mg').value||0;c.tmax=$('c_tmx').value;
+  save();cerrar();render();
+}
+function textoRegistro(){
+  let t=`CONTROL DE ERA — registro de intervención\nInicio del registro: ${new Date(S.inicio).toLocaleString('es-ES')}\nReserva: ${S.cfg.reserva} bar · Botella: ${S.cfg.vol} L\n`;
+  if(S.cfg.speed!==1)t+=`ATENCIÓN: registro hecho en modo prueba (reloj ×${S.cfg.speed})\n`;
+  S.bins.forEach((b,i)=>{
+    const lleg=b.lect.find(l=>l.tipo==='llegada');
+    t+=`\n#${i+1} ${b.n[0]} / ${b.n[1]} — Sector: ${b.sector||'—'}\n`;
+    t+=`  Entrada ${hh(b.tE)} · P. inicial ${b.pIni[0]} / ${b.pIni[1]} bar\n`;
+    b.lect.forEach(l=>{t+=`  ${l.tipo==='llegada'?'Llegada':'Control'} ${hh(l.t)} (+${dur(l.t-b.tE)}) · ${l.p[0]??'—'} / ${l.p[1]??'—'} bar\n`});
+    t+=`  Aviso retirada ${hh(b.tA)} · Salida ${hh(b.tS)}${b.tS?` · Total ${dur(b.tS-b.tE)}`:' · SIGUE DENTRO'}\n`;
+    if(lleg)t+=`  Tiempo hasta zona de trabajo: ${dur(lleg.t-b.tE)}\n`;
+    if(b.obs)t+=`  Obs.: ${b.obs.replace(/\n/g,' ')}\n`;
+  });
+  return t;
+}
+function nombreFichero(){const d=new Date(S.inicio);const p=n=>String(n).padStart(2,'0');return`ERA_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.txt`}
+function modalRegistro(){
+  const dentro=S.bins.filter(b=>!b.tS).length;
+  abrir(`<h2>Registro de la intervención</h2><div class="sub">Compártelo, descárgalo o cópialo para el parte.</div>
+  <pre id="txt">${esc(textoRegistro())}</pre>
+  <div class="acciones">${navigator.share?'<button class="ok-b" data-a="compartir">Compartir</button>':''}<button class="ok-b" data-a="descargar">Descargar</button><button class="cn-b" data-a="copiar">Copiar</button></div>
+  <div class="acciones"><button class="cn-b" data-a="cerrar">Volver</button><button class="rj-b" data-a="nuevaint">Cerrar intervención</button></div>
+  <div class="err" id="err">${dentro?`Hay ${dentro} binomio(s) sin salida registrada.`:''}</div>`);
+}
+function nuevaInt(){
+  abrir(`<h2>¿Cerrar la intervención?</h2><div class="sub">Se borra la pantalla. El registro se guarda en este móvil (últimas 10 intervenciones). Compártelo o descárgalo antes si lo necesitas.</div>
+  <div class="acciones"><button class="cn-b" data-a="cerrar">Cancelar</button><button class="rj-b" data-a="nuevaok">CERRAR</button></div>`);
+}
+function nuevaOk(){
+  S.hist.unshift({inicio:S.inicio,texto:textoRegistro()});S.hist=S.hist.slice(0,10);
+  S.bins=[];S.inicio=now();save();cerrar();render();
+}
+function descargar(){
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([textoRegistro()],{type:'text/plain;charset=utf-8'}));a.download=nombreFichero();document.body.appendChild(a);a.click();a.remove()}
+  catch(e){$('err').textContent='No se pudo descargar.'}
+}
+async function compartir(){
+  try{await navigator.share({title:'Registro control ERA',text:textoRegistro()})}catch(e){}
+}
+
+/* ============ EVENTOS ============ */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-a]');if(!el)return;
+  const a=el.dataset.a,id=el.dataset.id;
+  if(a==='fondo'&&e.target!==el)return;
+  ({
+    fondo:cerrar,cerrar,nuevo:modalNuevo,entrar,config:modalConfig,configOk,registro:modalRegistro,
+    nuevaint:nuevaInt,nuevaok:nuevaOk,descargar,compartir,
+    filtro:()=>{filtro=el.dataset.v;render()},
+    setsec:()=>{$('sec').value=el.dataset.v},
+    lect:()=>modalLect(id,el.dataset.t),
+    guardarlect:()=>guardarLect(id,el.dataset.t,+el.dataset.h),
+    aviso:()=>aviso(id),salida:()=>salida(id),salidaok:()=>salidaOk(id),
+    deshacer:()=>deshacer(id),deshacerok:()=>deshacerOk(id),
+    notas:()=>notas(id),notasok:()=>notasOk(id),
+    son:()=>{S.cfg.sonido=el.dataset.v==='1';save();modalConfig()},
+    vel:()=>{setSpeed(+el.dataset.v);modalConfig();render()},
+    copiar:async()=>{try{await navigator.clipboard.writeText(textoRegistro());el.textContent='Copiado ✓'}catch(err){$('err').textContent='No se pudo copiar: mantén pulsado el texto y cópialo a mano.'}}
+  }[a]||(()=>{}))();
+});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+render();
+</script>
+</body>
+</html>
