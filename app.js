@@ -2,11 +2,13 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.8';
+const VERSION = '0.9';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
-const PALETA = ['#e8380d', '#ff9800', '#fdd835', '#8bc34a', '#2196f3', '#9c27b0', '#ffffff', '#111111'];
+// Colores GOM (verde personas, rojo incendio, azul agua, cian agua en peligro/sensibles, naranja riesgo tecnológico, violeta mando, negro no definido) + amarillo y blanco
+const GOMC = { verde: '#2db82d', rojo: '#e60000', azul: '#1e6bff', cian: '#00b0f0', naranja: '#ff9500', violeta: '#8e44ad', magenta: '#e01ee0', negro: '#111111' };
+const PALETA = [GOMC.rojo, GOMC.verde, GOMC.azul, GOMC.cian, GOMC.naranja, GOMC.violeta, GOMC.negro, '#fdd835', '#ffffff'];
 const GROSORES = [3, 5, 8, 12];
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -113,7 +115,7 @@ const fmtUTM = c => { const u = UTM.fwd(c[0], c[1]); return `X ${Math.round(u[0]
 /* ---------- estado y planos ---------- */
 const S = {
   catalogo: LS.get('catalogo', 'gom'), categoria: 0, simbolo: null,
-  modo: 'mano', herr: null, color: '#e8380d', grosor: 5, flecha: false,
+  modo: 'mano', herr: null, color: GOMC.rojo, grosor: 5, flecha: false, og: false, estilo: 'normal',
   plan: null, sel: null, dibujo: null, medida: null,
   watch: null, gps: null, tresD: false,
   base: LS.get('base', 'hibrido'), rejilla: false, wms: LS.get('wms', []),
@@ -224,6 +226,69 @@ function lienzoSimbolo(def) {
   x.fillText(code, cx, cy + (def.shape === 'triangle' ? r * 0.22 : def.shape === 'shield' ? -r * 0.05 : 0) + fs * 0.04);
   return c;
 }
+
+/* ---------- símbolos GOM (dibujo vectorial según el manual ENPC 2016) ---------- */
+function pathEstrella(x, cx, cy, R, r, n, irr) {
+  x.beginPath();
+  for (let i = 0; i < 2 * n; i++) { const rr = i % 2 ? r : (irr && i % 4 === 0 ? R * 0.84 : R), a = Math.PI * i / n - Math.PI / 2; x.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+  x.closePath();
+}
+function lienzoGOM(def, og, ti) {
+  const s = 64 * DPR, c = mk(s, s), x = c.getContext('2d');
+  x.scale(s / 64, s / 64); x.lineJoin = 'round'; x.lineCap = 'round';
+  const g = def.gom, col = GOMC[g.c] || '#111', txt = String(ti != null ? ti : (g.t || ''));
+  const HALO = 'rgba(255,255,255,.95)';
+  const contorno = lw => { x.setLineDash([]); x.strokeStyle = HALO; x.lineWidth = lw + 3; x.stroke(); x.setLineDash(og ? [4, 3] : []); x.strokeStyle = col; x.lineWidth = lw; x.stroke(); x.setLineDash([]); };
+  const lleno = () => { if (og) { x.fillStyle = col; x.globalAlpha = 0.28; x.fill(); x.globalAlpha = 1; contorno(2.5); } else { x.setLineDash([]); x.strokeStyle = HALO; x.lineWidth = 4; x.stroke(); x.fillStyle = col; x.fill(); } };
+  const fondo = a => { x.fillStyle = `rgba(255,255,255,${a || 0.92})`; x.fill(); };
+  const caja = (x0, y0, w, h, r) => { x.beginPath(); if (r && x.roundRect) x.roundRect(x0, y0, w, h, r); else x.rect(x0, y0, w, h); };
+  const texto = (t, cx, cy, maxw, color, maxfs, halo) => {
+    if (!t) return;
+    let fs = maxfs || 14, lineas = [t];
+    const F = () => { x.font = `800 ${fs}px system-ui,sans-serif`; };
+    F();
+    while (Math.max(...lineas.map(l => x.measureText(l).width)) > maxw && fs > 5) {
+      if (lineas.length === 1 && t.includes(' ') && fs < 11) { const i = t.lastIndexOf(' ', Math.ceil(t.length / 2) + 2); lineas = [t.slice(0, i > 0 ? i : t.indexOf(' ')), t.slice((i > 0 ? i : t.indexOf(' ')) + 1)]; fs = maxfs || 14; F(); continue; }
+      fs -= 0.5; F();
+    }
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    lineas.forEach((l, k) => {
+      const yy = cy + (k - (lineas.length - 1) / 2) * fs * 1.05;
+      if (halo !== false) { x.lineWidth = 3; x.strokeStyle = HALO; x.strokeText(l, cx, yy); }
+      x.fillStyle = color || col; x.fillText(l, cx, yy);
+    });
+  };
+  const caja_medio = () => { caja(4, 27, 56, 27); fondo(); contorno(3); texto(txt, 32, 40.5, 50, col, 13, false); };
+  const palo = (px, y0, y1) => { x.beginPath(); x.moveTo(px, y0); x.lineTo(px, y1); contorno(3); };
+  switch (g.f) {
+    case 'estrella': pathEstrella(x, 32, 35, 28, 11.5, 5); lleno(); texto(txt, 32, 38, 18, '#fff', 10, false); break;
+    case 'superficie': pathEstrella(x, 32, 32, 30, 17, 11, true); fondo(0.35); contorno(3); break;
+    case 'peligro': x.beginPath(); x.moveTo(32, 6); x.lineTo(59, 55); x.lineTo(5, 55); x.closePath(); lleno(); texto(txt, 32, 41, 20, '#fff', 20, false); break;
+    case 'sensible': x.beginPath(); x.moveTo(5, 9); x.lineTo(59, 9); x.lineTo(32, 58); x.closePath(); lleno(); texto(txt, 32, 24, 20, '#fff', 20, false); break;
+    case 'hid-inf': x.beginPath(); x.arc(32, 32, 22, 0, 7); lleno(); break;
+    case 'hid-lim': x.beginPath(); x.arc(32, 32, 22, 0, 7); fondo(); x.save(); x.clip(); x.fillStyle = col; x.fillRect(8, 32, 48, 26); x.restore(); x.beginPath(); x.moveTo(10, 32); x.lineTo(54, 32); x.strokeStyle = col; x.lineWidth = 2; x.stroke(); x.beginPath(); x.arc(32, 32, 22, 0, 7); contorno(3); break;
+    case 'asp-inf': caja(10, 10, 44, 44); lleno(); break;
+    case 'asp-lim': caja(8, 8, 48, 48); fondo(); x.fillStyle = col; x.fillRect(8, 30, 48, 26); caja(8, 8, 48, 48); contorno(3); texto(txt, 32, 19, 42, '#111', 11, false); break;
+    case 'agua-heli': caja(6, 14, 52, 36); fondo(); x.beginPath(); x.moveTo(6, 14); x.lineTo(58, 50); x.moveTo(58, 14); x.lineTo(6, 50); x.strokeStyle = col; x.lineWidth = 2.5; x.stroke(); caja(6, 14, 52, 36); contorno(3); break;
+    case 'estructura': caja(4, 14, 56, 36, 9); fondo(); contorno(3.5); texto(txt, 32, 32, 46, col, 16, false); break;
+    case 'logistica': x.beginPath(); x.moveTo(16, 10); x.lineTo(48, 10); contorno(3); caja(4, 18, 56, 34, 9); fondo(); contorno(3.5); texto(txt, 32, 35, 46, col, 15, false); break;
+    case 'vehiculo': palo(32, 8, 27); caja_medio(); break;
+    case 'grupo': palo(27, 8, 27); palo(37, 8, 27); caja_medio(); break;
+    case 'columna': palo(23, 8, 27); palo(32, 8, 27); palo(41, 8, 27); caja_medio(); break;
+    case 'servicio': x.beginPath(); x.ellipse(32, 17, 9, 6.5, 0, 0, 7); contorno(3); caja_medio(); break;
+    case 'aereo':
+      caja(6, 14, 52, 36); fondo(); contorno(3);
+      x.beginPath(); x.moveTo(13, 21); x.lineTo(32, 32); x.lineTo(13, 43); x.closePath(); x.moveTo(51, 21); x.lineTo(32, 32); x.lineTo(51, 43); x.closePath();
+      x.fillStyle = col; x.globalAlpha = og ? 0.4 : 1; x.fill(); x.globalAlpha = 1; break;
+    case 'caja': caja(3, 15, 58, 34); fondo(); x.setLineDash([]); x.strokeStyle = HALO; x.lineWidth = 5.5; x.stroke(); x.setLineDash(og ? [4, 3] : []); x.strokeStyle = '#111'; x.lineWidth = 2.5; x.stroke(); x.setLineDash([]); texto(txt, 32, 32, 52, col, 13, false); break;
+    case 'cota': x.beginPath(); x.arc(9, 32, 3.5, 0, 7); x.fillStyle = '#111'; x.strokeStyle = HALO; x.lineWidth = 3; x.stroke(); x.fill(); x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = '800 17px system-ui,sans-serif'; x.lineWidth = 4; x.strokeStyle = HALO; x.strokeText(txt, 16, 33, 46); x.fillStyle = '#111'; x.fillText(txt, 16, 33, 46); break;
+    case 'vegetal':
+      x.beginPath(); x.moveTo(12, 18); x.bezierCurveTo(20, 6, 40, 14, 48, 10); x.bezierCurveTo(60, 8, 60, 30, 54, 36); x.bezierCurveTo(58, 52, 38, 56, 30, 52); x.bezierCurveTo(18, 58, 4, 50, 10, 38); x.bezierCurveTo(2, 30, 6, 22, 12, 18); x.closePath();
+      fondo(0.5); contorno(2.5); texto(txt, 32, 34, 30, '#111', 20); break;
+    default: x.beginPath(); x.arc(32, 32, 20, 0, 7); lleno();
+  }
+  return c;
+}
 const imgCargando = {};
 function lienzoDesdeImagen(im) { const s = 64 * DPR, c = mk(s, s), x = c.getContext('2d'); x.drawImage(im, 0, 0, s, s); return c; }
 function registrar(id, c) {
@@ -231,7 +296,13 @@ function registrar(id, c) {
   if (map && !map.hasImage(id)) map.addImage(id, c.getContext('2d').getImageData(0, 0, c.width, c.height), { pixelRatio: DPR });
   return id;
 }
-function imgSimbolo(cat, def) {
+function imgSimbolo(cat, def, f) {
+  if (def.gom) {
+    const og = !!(f && f.og), ti = f && f.ti != null ? f.ti : null;
+    const id = `g:${cat}:${def.id}:${og ? 1 : 0}:${ti == null ? '' : hash(ti)}`;
+    if (!IMGC[id]) IMGC[id] = lienzoGOM(def, og, ti);
+    return registrar(id, IMGC[id]);
+  }
   const id = `s:${cat}:${def.id}`;
   if (IMGC[id]) { if (map && !map.hasImage(id)) registrar(id, IMGC[id]); return id; }
   if (def.src) {
@@ -248,7 +319,7 @@ function imgSimbolo(cat, def) {
   }
   return registrar(id, lienzoSimbolo(def));
 }
-const urlSimbolo = (cat, def) => { const id = `s:${cat}:${def.id}`; if (!IMGC[id] && !def.src) IMGC[id] = lienzoSimbolo(def); return IMGC[id] ? IMGC[id].toDataURL() : def.src; };
+const urlSimbolo = (cat, def) => { if (def.gom) { const k = `g:${cat}:${def.id}:0:`; if (!IMGC[k]) IMGC[k] = lienzoGOM(def, false, null); return IMGC[k].toDataURL(); } const id = `s:${cat}:${def.id}`; if (!IMGC[id] && !def.src) IMGC[id] = lienzoSimbolo(def); return IMGC[id] ? IMGC[id].toDataURL() : def.src; };
 
 function lienzoEtiqueta(lineas, acento, grande, color) {
   const fs = (grande ? 18 : 13) * DPR, pad = 6 * DPR, lh = fs * 1.25, bar = acento ? 5 * DPR : 0;
@@ -272,6 +343,28 @@ function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s
 function imgEtiqueta(lineas, acento, grande, color) {
   const id = 'l:' + hash(lineas.join('\n') + '|' + acento + '|' + grande + '|' + color);
   if (!IMGC[id]) IMGC[id] = lienzoEtiqueta(lineas, acento, grande, color);
+  return registrar(id, IMGC[id]);
+}
+function imgDefensiva(color, og) {
+  const id = `td:${color}:${og ? 1 : 0}`;
+  if (!IMGC[id]) {
+    const s = 22 * DPR, c = mk(s, s), x = c.getContext('2d');
+    x.beginPath(); x.moveTo(s * 0.08, s / 2); x.lineTo(s * 0.92, s / 2); x.lineTo(s / 2, s * 0.05); x.closePath();
+    if (og) { x.globalAlpha = 0.35; x.fillStyle = color; x.fill(); x.globalAlpha = 1; x.setLineDash([3 * DPR, 2 * DPR]); x.lineWidth = 1.5 * DPR; x.strokeStyle = color; x.stroke(); }
+    else { x.lineWidth = 1.5 * DPR; x.strokeStyle = 'rgba(255,255,255,.9)'; x.stroke(); x.fillStyle = color; x.fill(); }
+    IMGC[id] = c;
+  }
+  return registrar(id, IMGC[id]);
+}
+function imgAnillo(color, og, avion) {
+  const id = `ra:${color}:${og ? 1 : 0}:${avion ? 1 : 0}`;
+  if (!IMGC[id]) {
+    const w = (avion ? 40 : 30) * DPR, h = (avion ? 18 : 30) * DPR, c = mk(w, h), x = c.getContext('2d');
+    const el = () => { x.beginPath(); x.ellipse(w / 2, h / 2, w / 2 - 3 * DPR, h / 2 - 3 * DPR, 0, 0, 7); };
+    el(); x.lineWidth = 4.5 * DPR; x.strokeStyle = 'rgba(255,255,255,.7)'; if (!og) x.stroke();
+    el(); x.lineWidth = 2.5 * DPR; x.strokeStyle = color; x.setLineDash(og ? [3 * DPR, 2.5 * DPR] : []); x.stroke();
+    IMGC[id] = c;
+  }
   return registrar(id, IMGC[id]);
 }
 function imgFlecha(color) {
@@ -341,8 +434,15 @@ map.on('load', () => {
   map.addLayer({ id: 'zona-centro', type: 'circle', source: 'f-zona', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'pol-fill', type: 'fill', source: 'f-pol', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
   map.addLayer({ id: 'pol-line', type: 'line', source: 'f-pol', paint: { 'line-color': ['get', 'color'], 'line-width': 3 } });
-  map.addLayer({ id: 'lin-halo', type: 'line', source: 'f-lin', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.45)', 'line-width': ['+', ['get', 'w'], 3] } });
-  map.addLayer({ id: 'lin', type: 'line', source: 'f-lin', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'] } });
+  const esAerea = ['in', ['get', 'estilo'], ['literal', ['aerea-h', 'aerea-a']]];
+  const anchoL = ['case', ['==', ['get', 'estilo'], 'defensiva'], 2.5, ['get', 'w']];
+  map.addLayer({ id: 'lin-halo', type: 'line', source: 'f-lin', filter: ['all', ['!', esAerea], ['!', ['get', 'og']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(255,255,255,.55)', 'line-width': ['+', anchoL, 3] } });
+  map.addLayer({ id: 'lin', type: 'line', source: 'f-lin', filter: ['all', ['!', esAerea], ['!', ['get', 'og']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': anchoL } });
+  map.addLayer({ id: 'lin-og', type: 'line', source: 'f-lin', filter: ['all', ['!', esAerea], ['get', 'og']], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': anchoL, 'line-dasharray': [1.6, 1.1] } });
+  const lsim = { 'symbol-placement': 'line', 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-keep-upright': false };
+  map.addLayer({ id: 'ls-def', type: 'symbol', source: 'f-lin', filter: ['==', ['get', 'estilo'], 'defensiva'], layout: Object.assign({ 'symbol-spacing': 24, 'icon-offset': [0, -9] }, lsim) });
+  map.addLayer({ id: 'ls-aer-h', type: 'symbol', source: 'f-lin', filter: ['==', ['get', 'estilo'], 'aerea-h'], layout: Object.assign({ 'symbol-spacing': 13 }, lsim) });
+  map.addLayer({ id: 'ls-aer-a', type: 'symbol', source: 'f-lin', filter: ['==', ['get', 'estilo'], 'aerea-a'], layout: Object.assign({ 'symbol-spacing': 19 }, lsim) });
   map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#00e5ff', 'line-width': 12, 'line-opacity': 0.45 } });
   map.addLayer({ id: 'sel-pt', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['get', 'r'], 'circle-color': 'rgba(0,229,255,.15)', 'circle-stroke-color': '#00e5ff', 'circle-stroke-width': 3 } });
   const simb = { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'icon-ignore-placement': true };
@@ -387,12 +487,13 @@ function render() {
     }
     if (f.t === 'sym') {
       const d = findSym(f.cat, f.sid), sz = f.size || 1;
-      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d), rot: f.rot || 0, size: 0.72 * sz }));
+      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d, f), rot: f.rot || 0, size: (d.gom ? 0.85 : 0.72) * sz }));
       if (f.etq) pt.push(P(f.c, { fid: f.id, k: 'lab', img: imgEtiqueta(f.etq.split('\n'), null, false), off: [0, 25 * sz] }));
     } else if (f.t === 'txt') {
       pt.push(P(f.c, { fid: f.id, k: 'txt', img: imgEtiqueta(f.txt.split('\n'), null, true, f.color), rot: 0, size: f.size || 1 }));
     } else if (f.t === 'lin') {
-      lin.push(L(f.cs, { fid: f.id, color: f.color, w: f.w }));
+      const est = f.estilo || 'normal';
+      lin.push(L(f.cs, { fid: f.id, color: f.color, w: f.w, og: !!f.og, estilo: est, img: est === 'defensiva' ? imgDefensiva(f.color, f.og) : est.startsWith('aerea') ? imgAnillo(f.color, f.og, est === 'aerea-a') : '' }));
       if (f.flecha && f.cs.length > 1) {
         const n = f.cs.length, a = f.cs[n - 1];
         let b = f.cs[n - 2];
@@ -529,6 +630,8 @@ $('#right').onclick = e => {
 $('#bColor').onclick = e => popover(e.currentTarget, `<div class="row">${PALETA.map(c => `<button data-v="${c}" class="${c === S.color ? 'on' : ''}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>`, v => { S.color = v; ui(); pintarTemp(); });
 $('#bGrosor').onclick = e => popover(e.currentTarget, GROSORES.map(g => `<button class="it ${g === S.grosor ? 'on' : ''}" data-v="${g}"><span style="display:block;width:70px;height:${g}px;background:var(--ink);border-radius:4px"></span>${g} px</button>`).join(''), v => { S.grosor = +v; ui(); });
 $('#bFlecha').onclick = () => { S.flecha = !S.flecha; ui(); toast(S.flecha ? 'Las líneas acabarán en flecha' : 'Líneas sin flecha'); };
+$('#bOG').onclick = () => { S.og = !S.og; ui(); toast(S.og ? 'Previsto (OG): lo que dibujes saldrá discontinuo' : 'Situación actual (SITAC): trazo continuo'); };
+$('#bEstilo').onclick = e => popover(e.currentTarget, Object.entries(ESTILOS).map(([k, t]) => `<button class="it ${k === S.estilo ? 'on' : ''}" data-v="${k}">${esc(t)}</button>`).join(''), v => { S.estilo = v; ui(); toast(`Líneas: ${ESTILOS[v]}`); });
 
 function ui() {
   document.body.classList.toggle('lapiz', S.modo === 'lapiz');
@@ -538,6 +641,8 @@ function ui() {
   $('#bColor .swatch').style.background = S.color;
   $('#bGrosor .grosor').style.height = Math.min(S.grosor, 10) + 'px';
   $('#bFlecha').classList.toggle('on', S.flecha);
+  $('#bOG').classList.toggle('on', S.og);
+  $('#bEstilo').classList.toggle('on', S.estilo !== 'normal');
   $('#bUndo').style.opacity = S.hist.length ? 1 : 0.45;
   $('#bRedo').style.opacity = S.redo.length ? 1 : 0.45;
   $('#b3d').classList.toggle('on', S.tresD);
@@ -553,7 +658,7 @@ function ui() {
 /* ---------- selección y edición ---------- */
 function seleccionar(id) { S.sel = id; pintarSel(); panelSel(); }
 function tocado(pt) {
-  const capas = ['pt-sym', 'pt-arrow', 'pt-lab', 'pt-zlab', 'pt-plab', 'zona-centro', 'lin', 'pol-line', 'zona-line', 'zona-line-d', 'pol-fill', 'zona-fill'];
+  const capas = ['pt-sym', 'pt-arrow', 'pt-lab', 'pt-zlab', 'pt-plab', 'zona-centro', 'lin', 'lin-og', 'ls-def', 'ls-aer-h', 'ls-aer-a', 'pol-line', 'zona-line', 'zona-line-d', 'pol-fill', 'zona-fill'];
   const fs = map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: capas });
   return fs.length ? fs[0].properties.fid : null;
 }
@@ -562,10 +667,10 @@ function panelSel() {
   if (!f) { el.classList.add('hidden'); return; }
   const B = (a, i, t, cls) => `<button class="btn ${cls || ''}" data-a="${a}">${ico(i)}${t}</button>`;
   let h = '';
-  if (f.t === 'sym') h = `<span class="tit">${esc(findSym(f.cat, f.sid).nombre)}</span>${B('rotl', 'rotl', '')}${B('rotr', 'rotr', '')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}${B('etq', 'tag', 'Etiqueta')}`;
+  if (f.t === 'sym') { const d = findSym(f.cat, f.sid); h = `<span class="tit">${esc(d.nombre)}</span>${d.gom && d.gom.ed ? B('ti', 'text', 'Texto') : ''}${d.gom ? B('og', 'pencil', 'Previsto', f.og ? 'on' : '') : ''}${B('rotl', 'rotl', '')}${B('rotr', 'rotr', '')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}${B('etq', 'tag', 'Etiqueta')}`; }
   else if (f.t === 'txt') h = `<span class="tit">Texto</span>${B('txt', 'edit', 'Editar')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}`;
   else if (f.t === 'lin' && f.modo === 'trk') h = `<span class="tit">${esc(f.nombre || 'Track')} · ${fmtD(largo(f.cs))}</span>${B('gpx', 'share', 'GPX')}${B('color', 'edit', 'Color')}`;
-  else if (f.t === 'lin') h = `<span class="tit">${f.flecha ? 'Flecha' : 'Línea'} · ${fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '')}`;
+  else if (f.t === 'lin') h = `<span class="tit">${esc(ESTILOS[f.estilo || 'normal'])}${f.flecha ? ' · flecha' : ''} · ${fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('estilo', 'line', 'Estilo')}${B('og', 'pencil', 'Previsto', f.og ? 'on' : '')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${(f.estilo || 'normal') === 'normal' ? B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '') : ''}`;
   else if (f.t === 'zona') h = `<span class="tit">${esc(TIPOZ[f.tipo] || 'Zona')} · radio ${fmtD(f.r)} · ${fmtA(Math.PI * f.r * f.r)}</span>${B('zona', 'edit', 'Editar zona')}`;
   else h = `<span class="tit">${esc(f.nombre || 'Sector')} · ${fmtA(area(f.cs))}</span>${B('sector', 'edit', 'Editar sector')}`;
   el.innerHTML = h + B('borrar', 'trash', 'Borrar', 'pri') + B('cerrar', 'x', '');
@@ -581,6 +686,14 @@ $('#selpanel').onclick = async e => {
   if (a === 'menos' || a === 'mas') { commit(); f.size = Math.min(2.5, Math.max(0.5, (f.size || 1) + (a === 'mas' ? 0.25 : -0.25))); }
   if (a === 'wmenos' || a === 'wmas') { commit(); f.w = Math.min(16, Math.max(2, f.w + (a === 'wmas' ? 2 : -2))); }
   if (a === 'flecha') { commit(); f.flecha = !f.flecha; }
+  if (a === 'og') { commit(); f.og = !f.og; }
+  if (a === 'estilo') return popover(b, Object.entries(ESTILOS).map(([k, t]) => `<button class="it ${k === (f.estilo || 'normal') ? 'on' : ''}" data-v="${k}">${esc(t)}</button>`).join(''), v => { commit(); f.estilo = v; if (v !== 'normal') f.flecha = false; cambiado(); panelSel(); });
+  if (a === 'ti') {
+    const d = findSym(f.cat, f.sid);
+    const r = await modal({ titulo: 'Texto del símbolo', cuerpo: `<label>Texto dentro del símbolo<input type="text" name="ti" value="${esc(f.ti != null ? f.ti : (d.gom.t || ''))}" maxlength="24"></label><p class="nota">Por ejemplo, el indicativo del medio (BUP, B1 Valdés, FF Zona N) o el número de personas.</p>`, botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }] });
+    if (r.v !== 'ok') return;
+    commit(); f.ti = r.data.ti.trim();
+  }
   if (a === 'gpx') return entregar(new Blob([aGPX(f)], { type: 'application/gpx+xml' }), nombreFichero('gpx').replace('.gpx', '_track.gpx'));
   if (a === 'color') return popover(b, `<div class="row">${PALETA.map(c => `<button data-v="${c}" class="${c === f.color ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>`, v => { commit(); f.color = v; cambiado(); });
   if (a === 'etq') {
@@ -606,6 +719,7 @@ async function dlgSector(f) {
   if (r.v !== 'ok') return null;
   return { nombre: (r.data.nombre || '').trim() || 'S' + n, medios: (r.data.medios || '').trim(), color: r.data.color || S.color };
 }
+const ESTILOS = { normal: 'Línea / acción', defensiva: 'Línea defensiva (GOM)', 'aerea-h': 'Descarga desde helicóptero (GOM)', 'aerea-a': 'Descarga desde avión (GOM)' };
 const TIPOZ = { evac: 'Evacuación', conf: 'Confinamiento', otra: 'Zona de riesgo' };
 const COLZ = { evac: '#e8380d', conf: '#ff9800', otra: '#fdd835' };
 async function dlgZona(f) {
@@ -661,7 +775,7 @@ $('#drawpanel').onclick = async e => {
   if (b.dataset.a === 'cancelar') return cancelarDibujo();
   if (d.tipo === 'seg') {
     if (d.pts.length < 2) return toast('Hacen falta al menos 2 puntos');
-    commit(); anadir({ t: 'lin', modo: 'seg', cs: d.pts, color: S.color, w: S.grosor, flecha: S.flecha });
+    commit(); anadir({ t: 'lin', modo: 'seg', cs: d.pts, color: S.color, w: S.grosor, flecha: S.flecha && S.estilo === 'normal', og: S.og, estilo: S.estilo });
   } else {
     if (d.pts.length < 3) return toast('Hacen falta al menos 3 vértices');
     const datos = await dlgSector(null); if (!datos) return;
@@ -702,7 +816,7 @@ map.on('click', async e => {
   const ll = e.lngLat.toArray();
   if (S.medida) { S.medida.pts.push(ll); pintarTemp(); return panelMedida(); }
   if (S.modo === 'lapiz' && S.herr) {
-    if (S.herr === 'sym' && S.simbolo) { commit(); anadir({ t: 'sym', c: ll, cat: S.simbolo.cat, sid: S.simbolo.id, rot: 0, size: 1, etq: '' }); return; }
+    if (S.herr === 'sym' && S.simbolo) { commit(); anadir({ t: 'sym', c: ll, cat: S.simbolo.cat, sid: S.simbolo.id, rot: 0, size: 1, etq: '', og: S.og }); return; }
     if (S.herr === 'seg' || S.herr === 'pol') { if (!S.dibujo) S.dibujo = { tipo: S.herr, pts: [] }; S.dibujo.pts.push(ll); pintarTemp(); return panelDibujo(); }
     if (S.herr === 'txt') { const d = await dlgTexto(null); if (d) { commit(); anadir(Object.assign({ t: 'txt', c: ll, size: 1 }, d)); } return; }
     if (S.herr === 'zona') { const d = await dlgZona(null); if (d) { commit(); anadir(Object.assign({ t: 'zona', c: ll }, d)); } return; }
@@ -743,7 +857,7 @@ function mover(e) {
 function arriba() {
   if (pulsacion) { clearTimeout(pulsacion.t); pulsacion = null; }
   if (trazo) {
-    if (trazo.pts.length > 1) { commit(); anadir({ t: 'lin', modo: 'free', cs: trazo.pts, color: S.color, w: S.grosor, flecha: S.flecha }); }
+    if (trazo.pts.length > 1) { commit(); anadir({ t: 'lin', modo: 'free', cs: trazo.pts, color: S.color, w: S.grosor, flecha: S.flecha && S.estilo === 'normal', og: S.og, estilo: S.estilo }); }
     trazo = null; pintarTemp();
   }
   if (arrastre) {
@@ -1257,7 +1371,7 @@ async function hacerPNG(o) {
   if (o.leyenda) {
     const items = [], vistos = new Set();
     S.plan.features.forEach(f => {
-      if (f.t === 'sym') { const key = f.cat + ':' + f.sid; if (vistos.has(key)) return; vistos.add(key); const d = findSym(f.cat, f.sid); items.push({ img: IMGC[imgSimbolo(f.cat, d)], t: d.nombre }); }
+      if (f.t === 'sym') { const key = f.cat + ':' + f.sid + ':' + (f.og ? 1 : 0); if (vistos.has(key)) return; vistos.add(key); const d = findSym(f.cat, f.sid); items.push({ img: IMGC[imgSimbolo(f.cat, d, { og: f.og })], t: d.nombre + (f.og ? ' (previsto)' : '') }); }
       if (f.t === 'zona') items.push({ col: f.color, t: `${TIPOZ[f.tipo]} ${fmtD(f.r)}${f.titulo ? ' — ' + f.titulo : ''}` });
       if (f.t === 'pol') items.push({ col: f.color, t: f.nombre + ' · ' + fmtA(area(f.cs)) + (f.medios ? ' — ' + f.medios.split('\n')[0] : '') });
     });
@@ -1497,5 +1611,5 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 document.addEventListener('pointerdown', function primero() { pedirWake(); document.removeEventListener('pointerdown', primero); });
 window.addEventListener('pagehide', () => { try { guardarYa(); } catch (e) { /* nada */ } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.PIZARRA = { S, map, UTM, area, largo };
+window.PIZARRA = { S, map, UTM, area, largo, render };
 })();

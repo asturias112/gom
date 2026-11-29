@@ -51,6 +51,7 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 #catBtn small{font-weight:400;font-size:9px;color:#ffb74d}
 #right{right:8px;top:76px;width:64px;max-height:calc(100% - 84px);overflow-y:auto;scrollbar-width:none;display:none;flex-direction:column;padding:6px;gap:4px}
 body.lapiz #right{display:flex}
+#right{gap:2px}#right .btn{min-height:42px;font-size:10px;gap:0;padding:2px 4px}#right .btn svg{width:22px;height:22px}#right .swatch{width:22px;height:22px}
 .swatch{width:26px;height:26px;border-radius:50%;border:2px solid #fff}
 .grosor{width:28px;border-radius:4px;background:var(--ink)}
 /* barra inferior */
@@ -144,6 +145,8 @@ body.lapiz #right{display:flex}
   <button id="bColor" class="btn" title="Color"><span class="swatch"></span>Color</button>
   <button id="bGrosor" class="btn" title="Grosor"><span class="grosor"></span>Grosor</button>
   <button id="bFlecha" class="btn" data-i="arrow">Flecha</button>
+  <button id="bEstilo" class="btn" data-i="line">Estilo</button>
+  <button id="bOG" class="btn" data-i="pencil" title="Previsto (Orden Gráfica): trazo discontinuo">Previsto</button>
 </nav>
 
 <footer id="bottom" class="bar">

@@ -7,38 +7,83 @@
 // Formas disponibles: circle, square, triangle, diamond, hex, shield, rect.
 
 window.CATALOGOS = {
+  // GOM · Curso de Gestión Operativa y Mando (DGPCE · ENPC, oct. 2016), apartado E «Las herramientas gráficas», págs. 27-45.
+  // Colores GOM: verde = personas · rojo = incendio/explosión · azul = agua · naranja = riesgo tecnológico · violeta = mando · negro = no definido.
+  // Lo previsto (Orden Gráfica) se dibuja discontinuo: botón «Previsto» de la barra de dibujo.
+  // gom.f = forma; gom.c = color GOM; gom.t = texto por defecto; gom.ed = texto editable en el mapa.
   gom: {
-    nombre: 'GOM', largo: 'GOM', provisional: true,
+    nombre: 'GOM', largo: 'GOM · Gestión Operativa y Mando (ENPC 2016)', provisional: false,
     categorias: [
+      { nombre: 'Siniestro', simbolos: [
+        { id: 'sin-inc', nombre: 'Incendio (ubicación)', gom: { f: 'estrella', c: 'rojo' } },
+        { id: 'sin-exp', nombre: 'Explosión (ubicación)', gom: { f: 'estrella', c: 'rojo', t: 'EX' } },
+        { id: 'sin-hum', nombre: 'Siniestro humano (ubicación)', gom: { f: 'estrella', c: 'verde' } },
+        { id: 'sin-inu', nombre: 'Inundación (ubicación)', gom: { f: 'estrella', c: 'azul' } },
+        { id: 'sin-tec', nombre: 'Riesgo tecnológico (ubicación)', gom: { f: 'estrella', c: 'naranja' } },
+        { id: 'sup-inc', nombre: 'Incendio / explosión (superficie)', gom: { f: 'superficie', c: 'rojo' } },
+        { id: 'sup-hum', nombre: 'Siniestro humano (superficie)', gom: { f: 'superficie', c: 'verde' } },
+        { id: 'sup-inu', nombre: 'Inundación (superficie)', gom: { f: 'superficie', c: 'azul' } },
+        { id: 'sup-tec', nombre: 'Riesgo tecnológico (superficie)', gom: { f: 'superficie', c: 'naranja' } }
+      ]},
+      { nombre: 'Peligro', simbolos: [
+        { id: 'pel-hum', nombre: 'Fuente de peligro · humano', gom: { f: 'peligro', c: 'verde' } },
+        { id: 'pel-inc', nombre: 'Fuente de peligro · incendio / explosión', gom: { f: 'peligro', c: 'rojo' } },
+        { id: 'pel-nbq', nombre: 'Fuente de peligro · riesgo tecnológico (NBQ)', gom: { f: 'peligro', c: 'naranja' } },
+        { id: 'pel-agu', nombre: 'Fuente de peligro · agua', gom: { f: 'peligro', c: 'cian' } },
+        { id: 'pel-imp', nombre: 'Fuente de peligro importante (!)', gom: { f: 'peligro', c: 'rojo', t: '!' } },
+        { id: 'pel-sup', nombre: 'Fuente de peligro supuesta (?)', gom: { f: 'peligro', c: 'rojo', t: '?' } }
+      ]},
+      { nombre: 'Sensibles', simbolos: [
+        { id: 'sen-hum', nombre: 'Punto sensible · humano', gom: { f: 'sensible', c: 'verde' } },
+        { id: 'sen-inc', nombre: 'Punto sensible · incendio / explosión', gom: { f: 'sensible', c: 'rojo' } },
+        { id: 'sen-nbq', nombre: 'Punto sensible · riesgo tecnológico (NBQ)', gom: { f: 'sensible', c: 'naranja' } },
+        { id: 'sen-agu', nombre: 'Punto sensible · agua', gom: { f: 'sensible', c: 'cian' } },
+        { id: 'sen-imp', nombre: 'Punto sensible importante (!)', gom: { f: 'sensible', c: 'verde', t: '!' } },
+        { id: 'sen-sup', nombre: 'Punto sensible supuesto (?)', gom: { f: 'sensible', c: 'verde', t: '?' } }
+      ]},
+      { nombre: 'Recursos', simbolos: [
+        { id: 'hid-inf', nombre: 'Hidrante / boca de agua · agua infinita', gom: { f: 'hid-inf', c: 'azul' } },
+        { id: 'hid-lim', nombre: 'Hidrante / boca de agua · agua NO infinita', gom: { f: 'hid-lim', c: 'azul' } },
+        { id: 'asp-inf', nombre: 'Punto de aspiración · agua infinita', gom: { f: 'asp-inf', c: 'azul' } },
+        { id: 'asp-lim', nombre: 'Punto de aspiración · agua NO infinita', gom: { f: 'asp-lim', c: 'azul', t: '60 m³', ed: true } },
+        { id: 'agua-heli', nombre: 'Punto de agua para helicópteros', gom: { f: 'agua-heli', c: 'azul' } },
+        { id: 'psa', nombre: 'Puesto sanitario avanzado (estructura existente)', gom: { f: 'estructura', c: 'verde', t: 'PSA', ed: true } },
+        { id: 'pav', nombre: 'Punto de agrupación de víctimas', gom: { f: 'estructura', c: 'verde', t: 'PAV', ed: true } },
+        { id: 'rec-tec', nombre: 'Empresa / cisterna (recurso)', gom: { f: 'estructura', c: 'naranja', t: 'EMPRESA', ed: true } }
+      ]},
       { nombre: 'Medios', simbolos: [
-        { id: 'bup', nombre: 'Autobomba', code: 'BUP', shape: 'square', color: '#d32f2f' },
-        { id: 'bn', nombre: 'Nodriza', code: 'BN', shape: 'square', color: '#b71c1c' },
-        { id: 'ae', nombre: 'Autoescala / brazo', code: 'AE', shape: 'square', color: '#e65100' },
-        { id: 'fs', nombre: 'Furgón de salvamento', code: 'FS', shape: 'square', color: '#ef6c00' },
-        { id: 'vm', nombre: 'Vehículo de mando', code: 'VM', shape: 'shield', color: '#1565c0' },
-        { id: 'amb', nombre: 'Ambulancia', code: 'AMB', shape: 'square', color: '#2e7d32' },
-        { id: 'pol', nombre: 'Policía / Guardia Civil', code: 'POL', shape: 'square', color: '#283593' },
-        { id: 'mq', nombre: 'Maquinaria / grúa', code: 'MQ', shape: 'square', color: '#6d4c41' }
+        { id: 'v-bup', nombre: 'Vehículo de bomberos', gom: { f: 'vehiculo', c: 'rojo', t: 'BUP', ed: true } },
+        { id: 'v-nod', nombre: 'Vehículo haciendo nodriza / abastecimiento', gom: { f: 'vehiculo', c: 'azul', t: 'BUP', ed: true } },
+        { id: 'v-res', nombre: 'Vehículo de rescate / evacuación', gom: { f: 'vehiculo', c: 'verde', t: 'FU', ed: true } },
+        { id: 'v-uvi', nombre: 'Ambulancia / UVI móvil', gom: { f: 'vehiculo', c: 'verde', t: 'UVI-M', ed: true } },
+        { id: 'v-nbq', nombre: 'Vehículo de riesgo tecnológico (NBQ)', gom: { f: 'vehiculo', c: 'naranja', t: 'NBQ', ed: true } },
+        { id: 'v-mando', nombre: 'Vehículo de mando (jefe de grupo)', gom: { f: 'vehiculo', c: 'violeta', t: 'GRUPO', ed: true } },
+        { id: 'v-pol', nombre: 'Policía / otros vehículos', gom: { f: 'vehiculo', c: 'negro', t: 'POLICIA', ed: true } },
+        { id: 'v-grua', nombre: 'Grúa', gom: { f: 'vehiculo', c: 'negro', t: 'GRUA', ed: true } },
+        { id: 'g-inc', nombre: 'Grupo (jefe + 2 a 4 vehículos)', gom: { f: 'grupo', c: 'rojo', t: 'INC URB', ed: true } },
+        { id: 'g-ff', nombre: 'Grupo forestal', gom: { f: 'grupo', c: 'rojo', t: 'FF', ed: true } },
+        { id: 'g-amb', nombre: 'Grupo de ambulancias', gom: { f: 'grupo', c: 'verde', t: '3-AMB', ed: true } },
+        { id: 'c-ff', nombre: 'Columna (jefe + 2 a 4 grupos)', gom: { f: 'columna', c: 'rojo', t: 'FF', ed: true } },
+        { id: 's-bom', nombre: 'Servicio · bomberos', gom: { f: 'servicio', c: 'rojo', t: 'BOMBEROS', ed: true } },
+        { id: 's-san', nombre: 'Servicio · sanitarios', gom: { f: 'servicio', c: 'verde', t: 'SANITARIOS', ed: true } },
+        { id: 's-cr', nombre: 'Servicio · Cruz Roja', gom: { f: 'servicio', c: 'verde', t: 'CRUZ ROJA', ed: true } },
+        { id: 's-pol', nombre: 'Servicio · policía local', gom: { f: 'servicio', c: 'negro', t: 'POLICIA', ed: true } }
       ]},
-      { nombre: 'Puntos', simbolos: [
-        { id: 'pma', nombre: 'PMA', code: 'PMA', shape: 'shield', color: '#1565c0' },
-        { id: 'pe', nombre: 'Punto de encuentro', code: 'PE', shape: 'circle', color: '#2e7d32' },
-        { id: 'crm', nombre: 'Recepción de medios', code: 'CRM', shape: 'hex', color: '#455a64' },
-        { id: 'hid', nombre: 'Hidrante', code: 'H', shape: 'circle', color: '#0277bd' },
-        { id: 'pa', nombre: 'Punto de agua', code: 'PA', shape: 'circle', color: '#4fc3f7' },
-        { id: 'hs', nombre: 'Helisuperficie', code: 'HS', shape: 'hex', color: '#6a1b9a' },
-        { id: 'nh', nombre: 'Nido de heridos', code: 'NH', shape: 'square', color: '#ffffff' },
-        { id: 'acc', nombre: 'Acceso', code: 'AC', shape: 'triangle', color: '#f9a825' }
+      { nombre: 'Aéreos y logística', simbolos: [
+        { id: 'a-inc', nombre: 'Medio aéreo contra incendios', gom: { f: 'aereo', c: 'rojo' } },
+        { id: 'a-res', nombre: 'Medio aéreo de rescate / sanitario', gom: { f: 'aereo', c: 'verde' } },
+        { id: 'a-man', nombre: 'Medio aéreo de mando', gom: { f: 'aereo', c: 'magenta' } },
+        { id: 'l-psa', nombre: 'Puesto sanitario avanzado (estructura a montar)', gom: { f: 'logistica', c: 'verde', t: 'PSA', ed: true } },
+        { id: 'l-era', nombre: 'Compresor de ERA (estructura a montar)', gom: { f: 'logistica', c: 'negro', t: 'ERA', ed: true } },
+        { id: 'l-esp', nombre: 'Reserva de espumógeno (estructura a montar)', gom: { f: 'logistica', c: 'negro', t: 'ESPUM', ed: true } }
       ]},
-      { nombre: 'Riesgos', simbolos: [
-        { id: 'fue', nombre: 'Fuego', code: 'F', shape: 'triangle', color: '#e8380d' },
-        { id: 'hum', nombre: 'Humo', code: 'HU', shape: 'triangle', color: '#616161' },
-        { id: 'mmpp', nombre: 'Mercancías peligrosas', code: 'MP', shape: 'diamond', color: '#ff6f00' },
-        { id: 'exp', nombre: 'Riesgo de explosión', code: 'EX', shape: 'diamond', color: '#b71c1c' },
-        { id: 'gas', nombre: 'Gas', code: 'GAS', shape: 'diamond', color: '#fbc02d' },
-        { id: 'ele', nombre: 'Riesgo eléctrico', code: 'EL', shape: 'diamond', color: '#ffeb3b' },
-        { id: 'col', nombre: 'Colapso estructural', code: 'CO', shape: 'triangle', color: '#795548' },
-        { id: 'vic', nombre: 'Víctima', code: 'V', shape: 'circle', color: '#ad1457' }
+      { nombre: 'Zona', simbolos: [
+        { id: 'z-cons', nombre: 'Construcción', gom: { f: 'caja', c: 'negro', t: 'Casa R+2', ed: true } },
+        { id: 'z-nave', nombre: 'Nave industrial', gom: { f: 'caja', c: 'negro', t: 'Nave 1500 m²', ed: true } },
+        { id: 'z-veh', nombre: 'Vehículo accidentado', gom: { f: 'caja', c: 'negro', t: '2 P', ed: true } },
+        { id: 'z-mmpp', nombre: 'Camión de mercancías peligrosas', gom: { f: 'caja', c: 'naranja', t: 'Código peligro: 30', ed: true } },
+        { id: 'z-cota', nombre: 'Cota (elevación)', gom: { f: 'cota', c: 'negro', t: '151', ed: true } },
+        { id: 'z-veg', nombre: 'Formación vegetal', gom: { f: 'vegetal', c: 'negro', t: 'V' } }
       ]}
     ]
   },
