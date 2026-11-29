@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.13';
+const VERSION = '0.14';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -1235,6 +1235,7 @@ $('#bCapas').onclick = () => {
     titulo: 'Capas',
     cuerpo: `<label class="chk"><input type="checkbox" id="cRej" ${S.rejilla ? 'checked' : ''}>Rejilla UTM (ETRS89 · huso 30)</label>
       <label class="chk"><input type="checkbox" id="cViento" ${V.on ? 'checked' : ''}>Viento animado (modelo Open-Meteo, orientativo)</label>
+      <label class="chk"><input type="checkbox" id="cRep" ${S.repetidores ? 'checked' : ''}>Repetidores de radio y canales (CECOP · semidúplex · simplex)</label>
       <div><div class="nota" style="margin-bottom:6px">Capas WMS</div><div class="lista" id="lWms">${lista()}</div></div>
       <div><div class="nota" style="margin-bottom:6px">Añadir</div><div class="lista">${PRESETS.map((p, i) => `<div class="fila"><span class="t">${esc(p.nombre)}</span><button type="button" class="b2" data-p="${i}">Añadir</button></div>`).join('')}</div></div>
       <div class="grid2"><label>URL del WMS<input type="url" name="url" placeholder="https://…/wms"></label><label>Nombre de la capa<input type="text" name="capa"></label></div>
@@ -1246,6 +1247,7 @@ $('#bCapas').onclick = () => {
       const nueva = w => { w.id = uid(); w.on = true; S.wms.push(w); anadirWMSCapa(w); refrescar(); };
       form.querySelector('#cRej').onchange = ev => { S.rejilla = ev.target.checked; pintarRejilla(); };
       form.querySelector('#cViento').onchange = ev => ponerViento(ev.target.checked);
+      form.querySelector('#cRep').onchange = ev => { S.repetidores = ev.target.checked; LS.set('repetidores', S.repetidores); pintarRepetidores(); };
       form.onclick = ev => {
         const p = ev.target.closest('[data-p]'); if (p) return nueva(Object.assign({}, PRESETS[+p.dataset.p]));
         const d = ev.target.closest('[data-del]');
@@ -1688,6 +1690,40 @@ $('#bTrack').onclick = () => {
 map.on('load', () => {
   pintarTrk();
   if (T.cs && T.cs.length) { toast('Había un track a medias: sigo grabándolo'); empezarTrack(true); }
+});
+
+
+/* ---------- repetidores de radio (capa por defecto) ---------- */
+S.repetidores = LS.get('repetidores', true);
+function lienzoRep(r) {
+  const [n, nombre, , , , cecop, sd, sx, col] = r, D = DPR;
+  const t = mk(10, 10).getContext('2d');
+  t.font = `900 ${26 * D}px system-ui,sans-serif`; const wN = t.measureText(String(cecop)).width;
+  t.font = `700 ${11 * D}px system-ui,sans-serif`; const l2 = `${sd} SD · ${sx} S`, l3 = nombre, w2 = Math.max(t.measureText(l2).width, t.measureText(l3).width);
+  const pad = 6 * D, w = Math.ceil(Math.max(wN, w2) + pad * 2), h = Math.ceil(26 * D + 2 * 13 * D + pad * 1.6), c = mk(w, h + 7 * D), x = c.getContext('2d');
+  x.fillStyle = col; x.beginPath(); x.roundRect ? x.roundRect(0, 0, w, h, 6 * D) : x.rect(0, 0, w, h); x.fill();
+  x.beginPath(); x.moveTo(w / 2 - 6 * D, h - 1); x.lineTo(w / 2, h + 7 * D); x.lineTo(w / 2 + 6 * D, h - 1); x.fill();
+  x.strokeStyle = '#fff'; x.lineWidth = 1.5 * D; x.beginPath(); x.roundRect ? x.roundRect(0.75 * D, 0.75 * D, w - 1.5 * D, h - 1.5 * D, 6 * D) : x.rect(0, 0, w, h); x.stroke();
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'top';
+  x.font = `900 ${26 * D}px system-ui,sans-serif`; x.fillText(String(cecop), w / 2, pad * 0.6);
+  x.font = `700 ${11 * D}px system-ui,sans-serif`; x.fillText(l2, w / 2, pad * 0.6 + 27 * D);
+  x.font = `500 ${11 * D}px system-ui,sans-serif`; x.globalAlpha = 0.9; x.fillText(l3, w / 2, pad * 0.6 + 40 * D);
+  return c;
+}
+function pintarRepetidores() {
+  if (!listo || !map.getSource('rep')) return;
+  const fs = (window.REPETIDORES || []).map(r => {
+    const id = `rep:${r[1]}`; if (!IMGC[id]) IMGC[id] = lienzoRep(r); registrar(id, IMGC[id]);
+    return P([r[4], r[3]], { img: id, color: r[8], nombre: r[1] });
+  });
+  poner('rep', fs);
+  ['rep-pt', 'rep-lab'].forEach(l => map.setLayoutProperty(l, 'visibility', S.repetidores ? 'visible' : 'none'));
+}
+map.on('load', () => {
+  map.addSource('rep', { type: 'geojson', data: vacio() });
+  map.addLayer({ id: 'rep-pt', type: 'circle', source: 'rep', paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } }, 'zona-fill');
+  map.addLayer({ id: 'rep-lab', type: 'symbol', source: 'rep', minzoom: 7.5, layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-offset': [0, -4], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, 'zona-fill');
+  pintarRepetidores();
 });
 
 /* ---------- arranque ---------- */
