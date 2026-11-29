@@ -168,9 +168,9 @@ window.CATALOGOS = {
         { id: 'hres', nombre: 'Helicóptero de rescate', src: 'simbolos/sepa/helicoptero-rescate.png' }
       ]},
       { nombre: 'Personal', simbolos: [
-        { id: 'casco-am', nombre: 'Casco amarillo', src: 'simbolos/sepa/casco-amarillo.png' },
-        { id: 'casco-az', nombre: 'Casco azul', src: 'simbolos/sepa/casco-azul.png' },
-        { id: 'casco-ro', nombre: 'Casco rojo', src: 'simbolos/sepa/casco-rojo.png' }
+        { id: 'casco-am', nombre: 'Casco amarillo', src: 'simbolos/sepa/casco-amarillo.png', escala: 0.45 },
+        { id: 'casco-az', nombre: 'Casco azul', src: 'simbolos/sepa/casco-azul.png', escala: 0.45 },
+        { id: 'casco-ro', nombre: 'Casco rojo', src: 'simbolos/sepa/casco-rojo.png', escala: 0.45 }
       ]}
     ]
   }

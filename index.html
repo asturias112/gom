@@ -30,6 +30,7 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 .sep{height:1px;background:var(--line);margin:4px 6px}
 /* barra superior */
 #top{top:8px;left:8px;right:8px;height:60px;display:flex;align-items:center;gap:8px;padding:6px}
+#logos{flex:none;display:flex;align-items:center;gap:2px;padding:0 4px}#logos img{height:44px;width:auto;display:block}
 #planChip{flex:none;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;max-width:180px;height:48px;padding:4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer;text-align:left}
 #planChip b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:156px}
 #planChip small{color:var(--mute);font-size:11px;white-space:nowrap}
@@ -112,13 +113,14 @@ body.lapiz #right{display:flex}
 .maplibregl-ctrl-attrib{background:rgba(13,19,27,.7)!important;color:#aab}
 .maplibregl-ctrl-attrib a{color:#cde}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}#bottom .btn.grabando svg{animation:none}}
-@media (max-width:760px){#planChip{max-width:120px}#cats .chip{padding:0 8px}}
+@media (max-width:760px){#logos img{height:34px}#planChip{max-width:120px}#cats .chip{padding:0 8px}}
 </style>
 </head>
 <body>
 <div id="map"></div>
 
 <header id="top" class="bar">
+  <div id="logos"><img id="logoSepa" src="img/logo-sepa.png" alt="SEPA"><img id="logoBomb" src="img/logo-bomberos.png" alt="Bomberos de Asturias"></div>
   <button id="planChip" title="Datos del plano y planos guardados"><b id="planTit">Plano táctico</b><small id="planSit">Situación 1</small></button>
   <div id="cats"></div>
   <div id="syms"></div>

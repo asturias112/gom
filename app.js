@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.11';
+const VERSION = '0.12';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -511,7 +511,7 @@ function render() {
     }
     if (f.t === 'sym') {
       const d = findSym(f.cat, f.sid), sz = f.size || 1;
-      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d, f), rot: f.rot || 0, size: (d.gom || d.rd ? 0.85 : d.src ? 1.35 : 0.72) * sz }));
+      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d, f), rot: f.rot || 0, size: (d.gom || d.rd ? 0.85 : d.src ? 1.35 : 0.72) * (d.escala || 1) * sz }));
       if (f.etq) pt.push(P(f.c, { fid: f.id, k: 'lab', img: imgEtiqueta(f.etq.split('\n'), null, false), off: [0, 25 * sz] }));
     } else if (f.t === 'txt') {
       pt.push(P(f.c, { fid: f.id, k: 'txt', img: imgEtiqueta(f.txt.split('\n'), null, true, f.color), rot: 0, size: f.size || 1 }));
@@ -1418,7 +1418,11 @@ async function hacerPNG(o) {
   const lin = [[F(800, 20), S.plan.titulo || 'Plano táctico'], [F(500, 14), `Lugar: ${S.plan.lugar || '—'}`], [F(500, 14), `Fecha y hora: ${fh}`], [F(500, 14), `Situación nº ${S.plan.sitac}${S.plan.autor ? ' · ' + S.plan.autor : ''}`]];
   let cw = 0; lin.forEach(([f, t]) => { x.font = f; cw = Math.max(cw, x.measureText(t).width); });
   const ch = pad * 1.6 + 26 * k + 3 * 20 * k;
-  caja(pad, pad, cw + pad * 2, ch);
+  const logos = [$('#logoSepa'), $('#logoBomb')].filter(im => im && im.complete && im.naturalWidth);
+  const lh = 46 * k, lw = logos.reduce((t, im) => t + im.naturalWidth / im.naturalHeight * lh + 6 * k, 0);
+  caja(pad, pad, cw + pad * 2 + (lw ? lw + pad : 0), ch);
+  let lx = pad * 2.2 + cw + pad * 0.6;
+  logos.forEach(im => { const w = im.naturalWidth / im.naturalHeight * lh; x.drawImage(im, lx, pad + (ch - lh) / 2, w, lh); lx += w + 6 * k; });
   x.fillStyle = '#d7262b'; x.fillRect(pad, pad, 5 * k, ch);
   x.textBaseline = 'top';
   let yy = pad * 1.8;
