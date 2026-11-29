@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.10';
+const VERSION = '0.11';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -335,7 +335,7 @@ function lienzoRD(def, og, ti, ext) {
   return c;
 }
 const imgCargando = {};
-function lienzoDesdeImagen(im) { const s = 64 * DPR, c = mk(s, s), x = c.getContext('2d'); x.drawImage(im, 0, 0, s, s); return c; }
+function lienzoDesdeImagen(im) { const s = 64 * DPR, c = mk(s, s), x = c.getContext('2d'), k = Math.min(s / im.width, s / im.height), w = im.width * k, h = im.height * k; x.drawImage(im, (s - w) / 2, (s - h) / 2, w, h); return c; }
 function registrar(id, c) {
   IMGC[id] = c;
   if (map && !map.hasImage(id)) map.addImage(id, c.getContext('2d').getImageData(0, 0, c.width, c.height), { pixelRatio: DPR });
@@ -355,16 +355,16 @@ function imgSimbolo(cat, def, f) {
       imgCargando[id] = true;
       const im = new Image(); im.crossOrigin = 'anonymous';
       im.onload = () => { registrar(id, lienzoDesdeImagen(im)); render(); construirSimbolos(); };
-      im.onerror = () => { registrar(id, lienzoSimbolo(def)); render(); };
+      im.onerror = () => { registrar(id, lienzoSimbolo(Object.assign({ shape: 'square', color: '#2f4a68', code: '?' }, def, { src: null }))); render(); };
       im.src = def.src;
     }
     const tmp = 'tmp:' + id;
-    if (!IMGC[tmp]) IMGC[tmp] = lienzoSimbolo(def);
+    if (!IMGC[tmp]) IMGC[tmp] = mk(64 * DPR, 64 * DPR);
     return registrar(tmp, IMGC[tmp]);
   }
   return registrar(id, lienzoSimbolo(def));
 }
-const urlSimbolo = (cat, def) => { if (def.gom || def.rd) { const k = `g:${cat}:${def.id}:0:0:`; if (!IMGC[k]) IMGC[k] = def.gom ? lienzoGOM(def, false, null) : lienzoRD(def, false, null, false); return IMGC[k].toDataURL(); } const id = `s:${cat}:${def.id}`; if (!IMGC[id] && !def.src) IMGC[id] = lienzoSimbolo(def); return IMGC[id] ? IMGC[id].toDataURL() : def.src; };
+const urlSimbolo = (cat, def) => { if (def.src) return def.src; if (def.gom || def.rd) { const k = `g:${cat}:${def.id}:0:0:`; if (!IMGC[k]) IMGC[k] = def.gom ? lienzoGOM(def, false, null) : lienzoRD(def, false, null, false); return IMGC[k].toDataURL(); } const id = `s:${cat}:${def.id}`; if (!IMGC[id] && !def.src) IMGC[id] = lienzoSimbolo(def); return IMGC[id] ? IMGC[id].toDataURL() : def.src; };
 
 function lienzoEtiqueta(lineas, acento, grande, color) {
   const fs = (grande ? 18 : 13) * DPR, pad = 6 * DPR, lh = fs * 1.25, bar = acento ? 5 * DPR : 0;
@@ -511,7 +511,7 @@ function render() {
     }
     if (f.t === 'sym') {
       const d = findSym(f.cat, f.sid), sz = f.size || 1;
-      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d, f), rot: f.rot || 0, size: (d.gom || d.rd ? 0.85 : 0.72) * sz }));
+      pt.push(P(f.c, { fid: f.id, k: 'sym', img: imgSimbolo(f.cat, d, f), rot: f.rot || 0, size: (d.gom || d.rd ? 0.85 : d.src ? 1.35 : 0.72) * sz }));
       if (f.etq) pt.push(P(f.c, { fid: f.id, k: 'lab', img: imgEtiqueta(f.etq.split('\n'), null, false), off: [0, 25 * sz] }));
     } else if (f.t === 'txt') {
       pt.push(P(f.c, { fid: f.id, k: 'txt', img: imgEtiqueta(f.txt.split('\n'), null, true, f.color), rot: 0, size: f.size || 1 }));

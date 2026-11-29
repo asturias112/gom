@@ -1,5 +1,5 @@
 // Pizarra táctica SEPA: guarda la aplicación para que abra rápido. Las teselas del mapa siempre van por red.
-const CACHE = 'pizarra-v0.10';
+const CACHE = 'pizarra-v0.11';
 const APP = ['./', './index.html', './app.js', './catalogos.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './lib/maplibre-gl.js', './lib/maplibre-gl.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

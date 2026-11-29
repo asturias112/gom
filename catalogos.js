@@ -143,24 +143,34 @@ window.CATALOGOS = {
     ]
   },
 
+  // SEPA · iconos corporativos de OneDrive › 3_RECURSOS › 00_IDENTIDAD_CORPORATIVA › VEHICULOS › VEHICULOS SEPA PNG
+  // (recortados, a 256 px y con contorno blanco para leerse sobre la ortofoto). El indicativo se pone con «Etiqueta».
   sepa: {
-    nombre: 'SEPA', largo: 'SEPA · iconos propios', provisional: true,
+    nombre: 'SEPA', largo: 'SEPA · iconos corporativos', provisional: false,
     categorias: [
-      { nombre: 'Vehículos', simbolos: [
-        { id: 'vm', nombre: 'Vehículo de mando', code: 'VM', shape: 'shield', color: '#2f4a68' },
-        { id: 'ab', nombre: 'Autobomba', code: 'AB', shape: 'square', color: '#2f4a68' },
-        { id: 'no', nombre: 'Nodriza', code: 'NO', shape: 'square', color: '#2f4a68' },
-        { id: 'ae', nombre: 'Autoescala', code: 'AE', shape: 'square', color: '#2f4a68' },
-        { id: 're', nombre: 'Vehículo de rescate', code: 'RE', shape: 'square', color: '#2f4a68' },
-        { id: 'fo', nombre: 'Vehículo forestal', code: 'FO', shape: 'square', color: '#2f4a68' },
-        { id: 'pk', nombre: 'Pick-up', code: 'PK', shape: 'square', color: '#2f4a68' }
+      { nombre: 'Pesados', simbolos: [
+        { id: 'bup', nombre: 'Camión autobomba urbana', src: 'simbolos/sepa/camion-autobomba-urbana.png' },
+        { id: 'bfo', nombre: 'Camión autobomba forestal', src: 'simbolos/sepa/camion-autobomba-forestal.png' },
+        { id: 'bfp', nombre: 'Autobomba forestal pequeña', src: 'simbolos/sepa/autobomba-forestal-pequena.png' },
+        { id: 'nod', nombre: 'Camión nodriza', src: 'simbolos/sepa/camion-nodriza.png' },
+        { id: 'grua', nombre: 'Camión grúa', src: 'simbolos/sepa/camion-grua.png' },
+        { id: 'dob', nombre: 'Camión doble eje', src: 'simbolos/sepa/camion-doble-eje.png' },
+        { id: 'log', nombre: 'Camión de apoyo logístico', src: 'simbolos/sepa/camion-apoyo-logistico.png' },
+        { id: 'pma', nombre: 'Vehículo PMA', src: 'simbolos/sepa/pma.png' }
       ]},
-      { nombre: 'Aéreos y otros', simbolos: [
-        { id: 'hl', nombre: 'Helicóptero', code: 'HL', shape: 'hex', color: '#2f4a68' },
-        { id: 'dr', nombre: 'Dron', code: 'DR', shape: 'hex', color: '#2f4a68' },
-        { id: 'pq', nombre: 'Parque de bomberos', code: 'PQ', shape: 'shield', color: '#d7262b' },
-        { id: 'pma', nombre: 'PMA', code: 'PMA', shape: 'shield', color: '#2f4a68' },
-        { id: 'pe', nombre: 'Punto de encuentro', code: 'PE', shape: 'circle', color: '#2f4a68' }
+      { nombre: 'Ligeros y aéreos', simbolos: [
+        { id: 'tt', nombre: 'Todoterreno cerrado', src: 'simbolos/sepa/todo-terreno-cerrado.png' },
+        { id: 'ttl', nombre: 'Todoterreno con lona y escalera', src: 'simbolos/sepa/todo-terreno-lona-escalera.png' },
+        { id: 'ttr', nombre: 'Todoterreno con remolque', src: 'simbolos/sepa/todo-terreno-con-remolque.png' },
+        { id: 'furg', nombre: 'Furgoneta', src: 'simbolos/sepa/furgoneta.png' },
+        { id: 'can', nombre: 'Vehículo unidad canina', src: 'simbolos/sepa/vehiculo-unidad-canina.png' },
+        { id: 'hinc', nombre: 'Helicóptero de incendios', src: 'simbolos/sepa/helicoptero-incendios.png' },
+        { id: 'hres', nombre: 'Helicóptero de rescate', src: 'simbolos/sepa/helicoptero-rescate.png' }
+      ]},
+      { nombre: 'Personal', simbolos: [
+        { id: 'casco-am', nombre: 'Casco amarillo', src: 'simbolos/sepa/casco-amarillo.png' },
+        { id: 'casco-az', nombre: 'Casco azul', src: 'simbolos/sepa/casco-azul.png' },
+        { id: 'casco-ro', nombre: 'Casco rojo', src: 'simbolos/sepa/casco-rojo.png' }
       ]}
     ]
   }

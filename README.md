@@ -6,7 +6,10 @@ Webapp instalable (PWA) para dibujar planos tácticos sencillos sobre ortofoto, 
 
 ## Qué hace
 - Ortofoto PNOA con etiquetas (IGN), mapa topográfico IGN u OpenStreetMap. Relieve 3D.
-- Tres catálogos de símbolos (GOM, RD 38/2026, SEPA). **Ahora son provisionales**: formas genéricas con siglas.
+- Tres catálogos de símbolos:
+  - **GOM**, según el Curso de Gestión Operativa y Mando (DGPCE · ENPC, 2016), apartado E, págs. 27-45: colores por función, siniestro, peligro, sensibles, recursos, medios, aéreos, logística y zona. «Previsto» (Orden Gráfica) en discontinuo, línea defensiva y descargas aéreas.
+  - **RD 38/2026**, Anexo IV (BOE núm. 20, 22/01/2026, págs. 10458-10469): escenario, mando, medios terrestres y aéreos (con «Externo») y estilos de línea: perímetros, línea manual y mecanizada, ataque directo, fuego técnico, carreras, eje de propagación, zonas de oportunidad y crítica, descargas, línea eléctrica, infraestructura preventiva, vía, cresta y vaguada.
+  - **SEPA**: iconos corporativos de vehículos, aeronaves y cascos.
 - Modo mano / modo lápiz: símbolos, rotulador a mano alzada, líneas por segmentos con flecha, sectores con nombre y medios, texto.
 - Seleccionar, mover, girar, cambiar tamaño, etiquetar y borrar. Deshacer y rehacer.
 - Medir distancias y áreas. Coordenadas ETRS89 UTM 30N al mantener pulsado. Buscador de lugares y coordenadas.
@@ -15,7 +18,7 @@ Webapp instalable (PWA) para dibujar planos tácticos sencillos sobre ortofoto, 
 
 Todo se guarda solo en el dispositivo. No hay servidor ni login.
 
-## Cambiar los símbolos provisionales por los oficiales
+## Añadir o cambiar símbolos
 Editar `catalogos.js`. A cada símbolo se le puede añadir `src: 'simbolos/<catalogo>/<fichero>.png'` (cuadrado, fondo transparente, ~128 px) y subir el fichero a esa carpeta. Si tiene `src`, se usa la imagen en vez de la forma genérica.
 
 ## Ficheros
