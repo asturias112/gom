@@ -23,3 +23,11 @@ Editar `catalogos.js`. A cada símbolo se le puede añadir `src: 'simbolos/<cata
 
 ## Ficheros
 `index.html` (interfaz) · `app.js` (lógica) · `catalogos.js` (símbolos) · `sw.js` (instalable) · `lib/` (MapLibre GL JS 4.7.1, licencia BSD-3).
+
+## Publicar una versión
+Subir a la vez el número en tres sitios: `VERSION` en `app.js`, `CACHE` en `sw.js` (`pizarra-vX`) y los `?v=` de los scripts en `index.html`. La prueba de humo comprueba que coinciden.
+
+## Prueba de humo
+`npm install --prefix tests && npx --prefix tests playwright install chromium && node tests/humo.js`
+
+Sin salir a internet, comprueba que la app carga, coloca y guarda un símbolo, abre sin conexión con los iconos SEPA y abre en pocos segundos con la red muy lenta. Se ejecuta sola en GitHub en cada PR. Lo que depende de servicios reales (IGN, Catastro, CartoCiudad, Open-Meteo, GPS) hay que comprobarlo en la tablet.
