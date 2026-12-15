@@ -1,0 +1,17 @@
+name: Prueba de humo
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  humo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --prefix tests
+      - run: npx --prefix tests playwright install --with-deps chromium
+      - run: node tests/humo.js
