@@ -15,7 +15,7 @@
    PICTURE: el mapa a pantalla completa; las barras flotan encima
    COLOUR and TYPE: fondo pizarra nocturno, azul SEPA para lo activo, rojo 112 para la acción principal; system-ui
    LAYOUT: tablet en horizontal: símbolos arriba, modos a la izquierda, dibujo a la derecha, herramientas abajo */
-:root{--bg:#0c1117;--panel:rgba(13,19,27,.93);--panel2:#16202c;--line:#273444;--ink:#e8eef4;--mute:#93a4b6;--act:#3d6ea3;--act2:#5b8cc4;--red:#d7262b;--ok:#2e7d32}
+:root{--topH:76px;--bg:#0c1117;--panel:rgba(13,19,27,.93);--panel2:#16202c;--line:#273444;--ink:#e8eef4;--mute:#93a4b6;--act:#3d6ea3;--act2:#5b8cc4;--red:#d7262b;--ok:#2e7d32}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
 button{font:inherit;color:inherit;touch-action:manipulation}
@@ -29,16 +29,20 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 .btn:focus-visible,.chip:focus-visible,.sym:focus-visible{outline:2px solid #9cc7ff;outline-offset:1px}
 .sep{height:1px;background:var(--line);margin:4px 6px}
 /* barra superior */
-#top{top:8px;left:8px;right:8px;height:60px;display:flex;align-items:center;gap:8px;padding:6px}
+#top{top:8px;left:8px;right:8px;min-height:60px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px}
 #logos{flex:none;display:flex;align-items:center;gap:2px;padding:0 4px}#logos img{height:44px;width:auto;display:block}
 #planChip{flex:none;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;max-width:180px;height:48px;padding:4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer;text-align:left}
 #planChip b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:156px}
 #planChip small{color:var(--mute);font-size:11px;white-space:nowrap}
-#cats{flex:none;display:flex;gap:4px}
-.chip{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;background:transparent;cursor:pointer;font-size:13px;color:var(--mute);white-space:nowrap}
+#cats{flex:none;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+#cats::-webkit-scrollbar{display:none}
+.chip{flex:none;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;background:transparent;cursor:pointer;font-size:13px;color:var(--mute);white-space:nowrap}
 .chip.on{background:var(--panel2);color:var(--ink);border-color:var(--act2)}
 #syms{flex:1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:2px}
 #syms::-webkit-scrollbar{display:none}
+.masDer{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+.masIzq{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px);mask-image:linear-gradient(90deg,transparent,#000 40px)}
+.masIzq.masDer{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
 .sym{flex:none;width:52px;height:48px;border:1px solid transparent;border-radius:10px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 .sym img{width:40px;height:40px}
 .sym.on{background:var(--act);border-color:#9cc7ff}
@@ -47,10 +51,10 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 #top.fold #cats,#top.fold #syms{display:none}
 #top.fold #topFold svg{transform:rotate(180deg)}
 /* laterales */
-#left{left:8px;top:76px;width:64px;display:flex;flex-direction:column;padding:6px;gap:4px}
+#left{left:8px;top:var(--topH);max-height:calc(100% - var(--topH) - 8px);overflow-y:auto;scrollbar-width:none;width:64px;display:flex;flex-direction:column;padding:6px;gap:4px}
 #catBtn{font-weight:700;font-size:13px;color:var(--ink);background:var(--panel2);border:1px solid var(--line)}
 #catBtn small{font-weight:400;font-size:9px;color:#ffb74d}
-#right{right:8px;top:76px;width:64px;max-height:calc(100% - 84px);overflow-y:auto;scrollbar-width:none;display:none;flex-direction:column;padding:6px;gap:4px}
+#right{right:8px;top:var(--topH);width:64px;max-height:calc(100% - var(--topH) - 8px);overflow-y:auto;scrollbar-width:none;display:none;flex-direction:column;padding:6px;gap:4px}
 body.lapiz #right{display:flex}
 #right{gap:2px}#right .btn{min-height:42px;font-size:10px;gap:0;padding:2px 4px}#right .btn svg{width:22px;height:22px}#right .swatch{width:22px;height:22px}
 .swatch{width:26px;height:26px;border-radius:50%;border:2px solid #fff}
@@ -66,7 +70,7 @@ body.lapiz #right{display:flex}
 .float .btn.pri{background:var(--red);border-color:var(--red)}
 .float .btn.on{background:var(--act);border-color:var(--act2)}
 #coordpanel .tit{font-weight:500;font-size:14px;line-height:1.45}
-#coordpanel{top:76px;bottom:auto;max-width:min(760px,calc(100% - 180px))}
+#coordpanel{top:var(--topH);bottom:auto;max-width:min(760px,calc(100% - 180px))}
 .hidden{display:none!important}
 /* popover */
 #pop{position:absolute;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:4px;min-width:180px}
@@ -104,16 +108,20 @@ body.lapiz #right{display:flex}
 #vientoInfo .esc{display:flex;height:8px;margin:5px 0 3px;border-radius:4px;overflow:hidden}#vientoInfo .esc span{flex:1}#vientoInfo small{color:var(--mute);font-size:11px}
 #bottom .btn.grabando{background:#7a1418;color:#fff}#bottom .btn.grabando svg{stroke:#ff8a80;animation:latido 1.2s ease-in-out infinite}
 @keyframes latido{50%{opacity:.35}}
-#toast{position:absolute;left:50%;top:80px;transform:translateX(-50%);z-index:40;background:#1f2b39;border:1px solid var(--act2);border-radius:10px;padding:10px 16px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:80%;text-align:center}
+#toast{position:absolute;left:50%;top:calc(var(--topH) + 4px);transform:translateX(-50%);z-index:40;background:#1f2b39;border:1px solid var(--act2);border-radius:10px;padding:10px 16px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:80%;text-align:center}
 #toast.ver{opacity:1}
 .maplibregl-ctrl-bottom-left{bottom:84px;left:80px}
 .maplibregl-ctrl-bottom-right{bottom:84px;right:80px}
-.maplibregl-ctrl-top-right{top:76px;right:80px}
+.maplibregl-ctrl-top-right{top:var(--topH);right:80px}
 .maplibregl-ctrl-scale{background:rgba(13,19,27,.75);color:#fff;border-color:#fff}
 .maplibregl-ctrl-attrib{background:rgba(13,19,27,.7)!important;color:#aab}
 .maplibregl-ctrl-attrib a{color:#cde}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}#bottom .btn.grabando svg{animation:none}}
-@media (max-width:760px){#logos img{height:34px}#planChip{max-width:120px}#cats .chip{padding:0 8px}}
+/* pantallas estrechas (tablet, móvil): los símbolos pasan a su propia fila a todo lo ancho; las categorías se desplazan con el dedo */
+@media (max-width:1499px){#cats{flex:1 1 0}#syms{order:9;flex:1 0 100%}#topFold{order:5}}
+/* móvil en horizontal (poca altura): barra superior más compacta para dejar sitio al mapa */
+@media (max-height:500px){#top{min-height:52px;padding:4px;gap:6px}#logos img{height:32px}#planChip{height:40px}.chip{height:34px}.sym{height:40px;width:46px}.sym img{width:34px;height:34px}#topFold{min-height:40px}}
+@media (max-width:760px){#logos img{height:34px}#planChip{max-width:120px}#cats .chip{padding:0 8px}#cats{order:8;flex:1 0 100%}}
 </style>
 </head>
 <body>
@@ -173,8 +181,8 @@ body.lapiz #right{display:flex}
 <div id="toast" role="status"></div>
 
 <script src="lib/maplibre-gl.js"></script>
-<script src="catalogos.js?v=0.15"></script>
-<script src="datos/repetidores.js?v=0.15"></script>
-<script src="app.js?v=0.15"></script>
+<script src="catalogos.js?v=0.16"></script>
+<script src="datos/repetidores.js?v=0.16"></script>
+<script src="app.js?v=0.16"></script>
 </body>
 </html>
