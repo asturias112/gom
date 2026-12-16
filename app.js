@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.15';
+const VERSION = '0.16';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -611,6 +611,7 @@ function construirSimbolos() {
     const on = S.simbolo && S.simbolo.cat === S.catalogo && S.simbolo.id === s.id;
     return `<button class="sym ${on ? 'on' : ''}" data-s="${esc(s.id)}" title="${esc(s.nombre)}" aria-label="${esc(s.nombre)}"><img alt="" src="${urlSimbolo(S.catalogo, s)}"></button>`;
   }).join('');
+  marcarDesborde();
 }
 $('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; S.categoria = +b.dataset.c; construirCategorias(); };
 $('#syms').onclick = e => {
@@ -624,6 +625,20 @@ $('#syms').onclick = e => {
   construirSimbolos(); ui();
 };
 $('#topFold').onclick = () => $('#top').classList.toggle('fold');
+// la barra superior puede ocupar 1, 2 o 3 filas según el ancho: los paneles laterales se colocan justo debajo
+// si una fila de categorías o de símbolos no cabe, se difumina el borde que tiene más contenido (se desliza con el dedo)
+function marcarDesborde() {
+  for (const el of [$('#cats'), $('#syms')]) {
+    el.classList.toggle('masDer', el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    el.classList.toggle('masIzq', el.scrollLeft > 2);
+  }
+}
+$('#cats').addEventListener('scroll', marcarDesborde, { passive: true });
+$('#syms').addEventListener('scroll', marcarDesborde, { passive: true });
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--topH', Math.round($('#top').getBoundingClientRect().bottom + 8) + 'px');
+  marcarDesborde();
+}).observe($('#top'));
 
 $('#catBtn').onclick = e => {
   popover(e.currentTarget, Object.entries(CAT).map(([k, c]) =>
