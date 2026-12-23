@@ -13,6 +13,7 @@ Webapp instalable (PWA) para dibujar planos tácticos sencillos sobre ortofoto, 
   - **SEPA**: iconos corporativos de vehículos, aeronaves y cascos.
 - Modo mano / modo lápiz: símbolos, rotulador a mano alzada, líneas por segmentos con flecha, sectores con nombre y medios, texto.
 - Seleccionar, mover, girar, cambiar tamaño, etiquetar y borrar. Deshacer y rehacer.
+- Panel «Mando» (opcional): cuenta las víctimas a partir de los símbolos «Personas» de la vista abierta (por triaje y por ubicación), recoge la orden SMES (situación, misión, ejecución y seguridad) y el jefe y canal de cada sector. Al compartir, puede añadir esos datos en una franja bajo el plano y un informe en texto (Estoy, Veo, Preveo, Hago, Pido). Listas de misiones y tareas: Manual GOM de Bomberos de Oviedo (2021), págs. 14-15.
 - Medir distancias y áreas. Coordenadas ETRS89 UTM 30N al mantener pulsado. Buscador de lugares y coordenadas.
 - Compartir la vista como PNG con cartela (título, lugar, fecha y hora, situación, mando), escala, norte, leyenda y rejilla UTM opcional.
 - Planos guardados en el dispositivo, «Nueva situación» (copia numerada), exportar GeoJSON (QGIS) y KML (Google Earth).
@@ -31,4 +32,4 @@ Subir a la vez el número en tres sitios: `VERSION` en `app.js`, `CACHE` en `sw.
 ## Prueba de humo
 `npm install --prefix tests && npx --prefix tests playwright install chromium && node tests/humo.js`
 
-Sin salir a internet, comprueba que la app carga, coloca y guarda un símbolo, abre sin conexión con los iconos SEPA y abre en pocos segundos con la red muy lenta. Se ejecuta sola en GitHub en cada PR. Lo que depende de servicios reales (IGN, Catastro, CartoCiudad, Open-Meteo, GPS) hay que comprobarlo en la tablet.
+Sin salir a internet, comprueba que la app carga, coloca y guarda un símbolo, cuenta víctimas y conserva los datos de mando, abre sin conexión con los iconos SEPA y abre en pocos segundos con la red muy lenta. Se ejecuta sola en GitHub en cada PR. Lo que depende de servicios reales (IGN, Catastro, CartoCiudad, Open-Meteo, GPS) hay que comprobarlo en la tablet.

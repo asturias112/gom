@@ -72,6 +72,39 @@ const srv = http.createServer((req, res) => {
     ok(h === 'hoja,1,1', `la hoja en blanco guarda su dibujo aparte y sigue tras recargar (${h})`);
     await cambiar('Ortofoto con etiquetas');
     ok(await enMapa() === antes, 'al volver al mapa se recupera la vista anterior');
+    // 3c. Panel «Mando»: un plano de la v0.20 (sin datos de mando) abre igual, y víctimas y orden se guardan
+    const S0 = await p.evaluate(() => 'mando' in window.PIZARRA.S.plan);
+    await p.click('#bMando');
+    ok(!S0 && !errores.length && await p.isVisible('#mVic'), 'un plano de la v0.20, sin datos de mando, abre el panel sin errores');
+    await p.evaluate(() => {
+      const { S, map, render } = window.PIZARRA, c = map.getCenter().toArray();
+      ['3 R X', '12 E?', '2 I'].forEach((ti, i) => S.plan.features.push({ t: 'sym', cat: 'gom', sid: 'personas', c, ti, id: 'per' + i }));
+      S.plan.features.push({ t: 'sym', cat: 'gom', sid: 'personas', c, ti: '7 N', id: 'perH', hoja: 1 });
+      S.plan.features.push({ t: 'pol', cs: [c, [c[0] + 0.001, c[1]], [c[0], c[1] + 0.001]], color: '#e60000', nombre: 'S1', medios: 'B1 <b>ataque</b>', id: 'sec1' });
+      render();
+    });
+    const vic = (await p.innerText('#mVic')).replace(/\s+/g, ' ');
+    ok(/Víctimas 15 Negro 0 Rojo 3 Amarillo 0 Verde 0 Sin triaje 12 Atrapados 3 Confinados 0 Evacuados 12 Desaparecidos 0 Sin indicar 0 Incluye 12 sin confirmar Implicados \(aparte\) 2/.test(vic) && vic.includes('otras 7 que no se suman'), `víctimas por triaje y ubicación, sin sumar las de la hoja (${vic})`);
+    await p.click('[data-op=mis]:has-text("Salvar")'); await p.click('[data-op=mis]:has-text("Parar la propagación")');
+    await p.click('[data-op=eje]:has-text("Rescate")'); await p.click('[data-op=eje]:has-text("Reconocimiento")');
+    await p.fill('[data-q="0"]', 'B1'); await p.fill('[data-q="1"]', 'B2');
+    await p.click('[data-m=rellenar]'); await p.fill('[data-k=seg]', 'Riesgo de <colapso>');
+    await p.fill('[data-sec=sec1][data-c=jefe]', 'J1'); await p.fill('[data-sec=sec1][data-c=canal]', '5');
+    const leerM = () => p.evaluate(() => { const m = window.PIZARRA.S.plan.mando || {}; return JSON.stringify([m.sit, m.mis, m.eje, m.seg, Object.values(m.sectores || {})]); });
+    const m1 = await leerM();
+    ok(m1.includes('15 víctimas: 3 rojas, 12 sin triaje; 3 atrapadas, 12 evacuadas (incluye 12 sin confirmar). 2 implicados') && m1.includes('[{"q":"B1","t":"rescate"},{"q":"B2","t":"reconocimiento"}]') && m1.includes('[{"jefe":"J1","canal":"5"}]'), 'la orden SMES y el jefe y canal del sector se escriben desde el panel');
+    await p.waitForTimeout(600); await p.reload(); await lista();
+    ok(await leerM() === m1, 'los datos de mando siguen tras recargar');
+    await p.click('#planChip'); await p.click('[data-x=sit]'); await p.waitForTimeout(300);
+    const id1 = await p.evaluate(() => window.PIZARRA.S.plan.id);
+    ok(await leerM() === m1 && await p.evaluate(() => window.PIZARRA.S.plan.sitac) === 2, 'los datos de mando pasan a la nueva situación');
+    // exportar e importar: cambian los id de los elementos y el jefe y canal deben seguir a su sector
+    await p.click('#planChip');
+    const [desc] = await Promise.all([p.waitForEvent('download'), p.click('[data-x=geojson]')]);
+    await p.setInputFiles('#fImp', { name: 'plano.geojson', mimeType: 'application/json', buffer: fs.readFileSync(await desc.path()) });
+    await p.waitForFunction(id => window.PIZARRA.S.plan.id !== id, id1);
+    const sec = await p.evaluate(() => { const { plan } = window.PIZARRA.S, f = plan.features.find(x => x.t === 'pol'), s = plan.mando.sectores[f.id]; return f.id !== 'sec1' && s ? `${s.jefe},${s.canal}` : 'sin datos'; });
+    ok(sec === 'J1,5' && await leerM() === m1, `los datos de mando se conservan al exportar e importar (${sec})`);
     // 4. Service worker: precarga completa
     // copias de otra app y de una versión vieja de esta: al activarse solo debe borrar la suya
     await p.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); await caches.open('otra-app-v1'); await caches.open('pizarra-v0.0'); });

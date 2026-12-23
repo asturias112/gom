@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.20';
+const VERSION = '0.21';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -48,6 +48,7 @@ const ICO = {
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="8" cy="8" r="1.5"/>',
   zona: '<circle cx="12" cy="12" r="10" stroke="#ff3b30" stroke-width="2.4"/><path d="M12 6.8 17 15.6H7Z" stroke="#ffb300"/><path d="M12 10.4v2.4M12 14.1v.2" stroke="#ffb300"/>',
   wind: '<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',
+  mando: '<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h3"/>',
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   track: '<circle cx="5" cy="18" r="2.5"/><path d="M7.5 18H14a3.5 3.5 0 0 0 0-7h-4a3.5 3.5 0 0 1 0-7h7"/><circle cx="19" cy="4" r="2"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'
@@ -608,7 +609,7 @@ function render() {
     }
   }
   poner('f-pol', pol); poner('f-lin', lin); poner('f-pt', pt); poner('f-zona', zon);
-  pintarSel(); pintarTemp(); pintarRejilla();
+  pintarSel(); pintarTemp(); pintarRejilla(); mandoVivo();
 }
 const metrosPx = () => 40075016.686 * Math.cos(rad(map.getCenter().lat)) / (512 * 2 ** map.getZoom());
 
@@ -832,8 +833,9 @@ $('#selpanel').onclick = async e => {
 const TRIAJE = [['', 'Sin triaje'], ['N', 'Negro'], ['R', 'Rojo'], ['A', 'Amarillo'], ['V', 'Verde']];
 const UBICA = [['', 'Sin indicar'], ['X', 'Atrapados'], ['C', 'Confinados'], ['E', 'Evacuados'], ['D', 'Desaparecidos'], ['I', 'Implicados (no víctimas)']];
 const esPersonas = d => !!(d && d.gom && d.gom.f === 'personas');
+const RE_PERSONAS = /^(\d*) ?([NRAV]?) ?([XCEDI]?)(\??)$/;
 async function dlgPersonas(ti) {
-  const m = String(ti || '').match(/^(\d*) ?([NRAV]?) ?([XCEDI]?)(\??)$/) || [], op = (l, v) => l.map(([k, t]) => `<option value="${k}" ${k === (v || '') ? 'selected' : ''}>${k ? k + ' · ' : ''}${t}</option>`).join('');
+  const m = String(ti || '').match(RE_PERSONAS) || [], op = (l, v) => l.map(([k, t]) => `<option value="${k}" ${k === (v || '') ? 'selected' : ''}>${k ? k + ' · ' : ''}${t}</option>`).join('');
   const r = await modal({
     titulo: 'Personas',
     cuerpo: `<label>Número<input type="number" name="n" inputmode="numeric" value="${m[1] || 1}"></label>
@@ -1429,6 +1431,7 @@ function abrirPlan(p) {
 const nombreFichero = ext => `${(S.plan.titulo || 'plano').replace(/[^\wáéíóúñü\- ]/gi, '').trim().replace(/\s+/g, '_')}_sit${S.plan.sitac}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.${ext}`;
 function aGeoJSON() {
   const meta = { titulo: S.plan.titulo, lugar: S.plan.lugar, autor: S.plan.autor, sitac: S.plan.sitac };
+  if (S.plan.mando) meta.mando = limpiarMando(S.plan.mando, Object.fromEntries(S.plan.features.filter(f => f.t === 'pol' && !f.hoja).map(f => [f.id, f.id])));
   return {
     type: 'FeatureCollection', pizarra: { version: 1, plan: meta },
     features: S.plan.features.filter(f => !f.hoja).map(f => {
@@ -1445,7 +1448,9 @@ function importar(js) {
   if (!fs.length) return toast('Solo se pueden importar planos exportados desde Visor GOM');
   const meta = (js.pizarra && js.pizarra.plan) || {};
   guardarYa();
-  abrirPlan(planNuevo({ titulo: meta.titulo || 'Plano importado', lugar: meta.lugar || '', autor: meta.autor || '', sitac: meta.sitac || 1, features: fs.map(f => Object.assign(f, { id: uid() })), vista: null }));
+  const ids = {};   // al importar cambian los id: los datos de mando de cada sector siguen al suyo
+  fs.forEach(f => { const id = uid(); if (f.t === 'pol') ids[f.id] = id; f.id = id; });
+  abrirPlan(planNuevo(Object.assign({ titulo: meta.titulo || 'Plano importado', lugar: meta.lugar || '', autor: meta.autor || '', sitac: meta.sitac || 1, features: fs, vista: null }, meta.mando ? { mando: limpiarMando(meta.mando, ids) } : {})));
   const b = new maplibregl.LngLatBounds();
   fs.forEach(f => (f.cs || [f.c]).forEach(c => b.extend(c)));
   if (!b.isEmpty()) map.fitBounds(b, { padding: 120, maxZoom: 17 });
@@ -1476,6 +1481,266 @@ async function entregar(blob, nombre, texto) {
   toast('Descargado: ' + nombre);
 }
 
+/* ---------- mando: víctimas y orden SMES (panel opcional) ---------- */
+// Listas del Manual GOM de Bomberos de Oviedo (2021): objetivos, pág. 15; tareas, pág. 14.
+const MISIONES = [
+  ['Mando', ['activar PMA o tomar el mando', 'sectorizar', 'asegurar la seguridad de los intervinientes']],
+  ['Personas', ['salvar', 'evitar que empeoren las víctimas', 'limitar su aumento', 'organizar la cadena sanitaria', 'confinar', 'evacuar']],
+  ['Incendio', ['parar la propagación', 'apagar', 'defender puntos sensibles', 'evitar una explosión', 'limitar sus efectos']],
+  ['Agua', ['asegurar el suministro de agente extintor']],
+  ['Riesgo tecnológico', ['identificar el producto', 'red de medición', 'evitar o limitar la contaminación', 'parar la fuga']],
+  ['Otros', ['controlar accesos', 'asegurar la circulación', 'limpiar casas', 'alojar a evacuados', 'asegurar instalaciones']]
+];
+const TAREAS = [
+  ['Mando', ['reconocimiento', 'punto de situación', 'relevo de mando']],
+  ['Personas', ['rescate', 'puesta en seguridad', 'evacuación', 'confinamiento', 'rastreo', 'búsqueda', 'perímetro de seguridad', 'crear PSA', 'gestionar PSA', 'atención a víctimas', 'excarcelación']],
+  ['Incendio', ['línea preventiva', 'corte de propagación interior', 'corte exterior', 'ataque', 'ataque interior', 'ataque exterior', 'agua, humectante o espuma', 'refrigeración', 'cortinas de agua', 'defensa de punto sensible']],
+  ['Agua', ['línea de abastecimiento', 'norias', 'abastecimiento desde…', 'reserva de espumógeno']],
+  ['Riesgo tecnológico', ['zonificación', 'identificación', 'medir explosividad', 'medir toxicidad', 'barrera de contención', 'contención en alcantarillado', 'taponamiento', 'EPI nivel 2 o 3', 'descontaminación']],
+  ['Otros', ['cortar árboles', 'proteger techos', 'achicar', 'limpiar']]
+];
+const LISTAS = { mis: MISIONES, eje: TAREAS };
+const mayus = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Los datos van en S.plan.mando. Los planos anteriores a la v0.21 no lo tienen y no se crea hasta que se escribe algo.
+const mandoDe = m => Object.assign({ sit: '', mis: [], eje: [], seg: '', pre: '', ped: '', sectores: {} }, m || {});
+const mando = () => mandoDe(S.plan.mando);
+function editarMando(fn) { const m = mando(); fn(m); S.plan.mando = m; guardar(); }
+// Al exportar e importar: solo los campos conocidos y solo los sectores de `ids` (id antiguo -> id nuevo)
+function limpiarMando(m, ids) {
+  const tx = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', arr = v => Array.isArray(v) ? v : [], sectores = {};
+  const sec = (m && m.sectores) || {};
+  for (const [viejo, nuevo] of Object.entries(ids)) {
+    if (!Object.prototype.hasOwnProperty.call(sec, viejo) || !sec[viejo]) continue;
+    sectores[nuevo] = { jefe: tx(sec[viejo].jefe, 20), canal: tx(sec[viejo].canal, 20) };
+  }
+  return {
+    sit: tx(m.sit, 400), seg: tx(m.seg, 300), pre: tx(m.pre, 300), ped: tx(m.ped, 300), sectores,
+    mis: arr(m.mis).map(v => tx(v, 80)).filter(Boolean),
+    eje: arr(m.eje).filter(Boolean).map(l => ({ q: tx(l.q, 20), t: tx(l.t, 80) })).filter(l => l.t)
+  };
+}
+const sectoresVista = () => visibles().filter(f => f.t === 'pol');
+// ¿ha escrito el mando algo? Las víctimas solas no cuentan: salen de los símbolos aunque nunca se abra el panel
+function hayOrden() {
+  const m = mando();
+  return !!(m.sit.trim() || m.mis.length || m.eje.length || m.seg.trim() || m.pre.trim() || m.ped.trim() || lineasSectores(m).length);
+}
+
+/* víctimas: suma de los símbolos «Personas» de la vista abierta (mapa u hoja), para no contar dos veces las mismas */
+const V_TRI = [['N', 'Negro', 'negra', 'negras', '#111111'], ['R', 'Rojo', 'roja', 'rojas', '#e60000'], ['A', 'Amarillo', 'amarilla', 'amarillas', '#fdd835'], ['V', 'Verde', 'verde', 'verdes', '#2db82d'], ['', 'Sin triaje', 'sin triaje', 'sin triaje', '#8796a6']];
+const V_UBI = [['X', 'Atrapados', 'atrapada', 'atrapadas'], ['C', 'Confinados', 'confinada', 'confinadas'], ['E', 'Evacuados', 'evacuada', 'evacuadas'], ['D', 'Desaparecidos', 'desaparecida', 'desaparecidas'], ['', 'Sin indicar', 'sin ubicación', 'sin ubicación']];
+function contarVictimas(fs) {
+  const r = { total: 0, tri: { N: 0, R: 0, A: 0, V: 0, '': 0 }, ubi: { X: 0, C: 0, E: 0, D: 0, '': 0 }, duda: 0, impl: 0, implDuda: 0, ilegibles: 0, hay: false };
+  for (const f of fs || visibles()) {
+    if (f.t !== 'sym' || !esPersonas(findSym(f.cat, f.sid))) continue;
+    r.hay = true;
+    const m = String(f.ti ?? '').trim().match(RE_PERSONAS);
+    if (!m) { r.ilegibles++; continue; }
+    const n = m[1] === '' ? 1 : +m[1];
+    if (m[3] === 'I') { r.impl += n; if (m[4]) r.implDuda += n; continue; }
+    r.total += n; r.tri[m[2]] += n; r.ubi[m[3]] += n; if (m[4]) r.duda += n;
+  }
+  return r;
+}
+const otraVista = () => contarVictimas(S.plan.features.filter(f => !!f.hoja !== enHoja()));
+const nombreVista = h => h ? 'la hoja en blanco' : 'el mapa';
+function textoVictimas(v) {
+  const lista = (defs, c) => defs.filter(d => c[d[0]]).map(d => `${c[d[0]]} ${c[d[0]] === 1 ? d[2] : d[3]}`).join(', ');
+  const p = [];
+  if (v.total) p.push(`${v.total} ${v.total === 1 ? 'víctima' : 'víctimas'}: ${lista(V_TRI, v.tri)}; ${lista(V_UBI, v.ubi)}${v.duda ? ` (incluye ${v.duda} sin confirmar)` : ''}`);
+  if (v.impl) p.push(`${v.impl} ${v.impl === 1 ? 'implicado' : 'implicados'}${v.implDuda ? ` (${v.implDuda} sin confirmar)` : ''}`);
+  return p.join('. ');
+}
+// «Rellenar» deja un recuento escrito en Situación; aquí se mira si el plano ha cambiado desde entonces
+function situacionVieja() {
+  const m = mando();
+  return !!(m.propV && m.propH === enHoja() && m.sit.includes(m.propV) && m.propV !== textoVictimas(contarVictimas()));
+}
+function rellenarSituacion() {
+  const v = textoVictimas(contarVictimas()), tit = S.plan.titulo && S.plan.titulo !== 'Plano táctico' ? S.plan.titulo : '';
+  const prop = [tit, S.plan.lugar, v].filter(Boolean).join('. ');
+  if (!prop) return toast('Aún no hay título, lugar ni víctimas en el plano');
+  editarMando(m => {
+    // lo que haya escrito el mando no se borra: solo se cambia lo que puso antes «Rellenar»
+    if (m.prop && m.sit.includes(m.prop)) m.sit = m.sit.replace(m.prop, () => prop);
+    else if (m.propV && m.sit.includes(m.propV)) m.sit = m.sit.replace(m.propV, () => v);
+    else if (!m.sit.includes(prop)) m.sit = m.sit.trim() ? m.sit.trim() + '\n' + prop : prop;
+    m.prop = prop; m.propV = v; m.propH = enHoja();
+  });
+  $('#mando [data-k=sit]').value = mando().sit; mandoVivo();
+}
+
+/* textos comunes a la imagen y al informe */
+function lineasSectores(m) {
+  return sectoresVista().map(f => { const s = m.sectores[f.id] || {}, j = (s.jefe || '').trim(), c = (s.canal || '').trim(); return j || c ? `${f.nombre || 'Sector'}: ${[j && 'jefe ' + j, c && 'canal ' + c].filter(Boolean).join(' · ')}` : ''; }).filter(Boolean);
+}
+const lineasMision = m => m.mis.map((t, i) => `${i + 1}. ${mayus(t)}`);
+const lineasEjecucion = m => m.eje.map(l => (l.q || '').trim() ? `${l.q.trim()}: ${l.t}` : mayus(l.t));
+function textoInforme() {
+  const m = mando(), v = contarVictimas(), tv = textoVictimas(v), b = [], una = s => s.trim().replace(/\s*\n\s*/g, '. ');
+  const bloque = (t, ls) => { ls = ls.filter(Boolean); if (ls.length) b.push(`${t}: ${ls.join('\n')}`); };
+  bloque('ESTOY', [[S.plan.autor, S.plan.lugar].filter(Boolean).join(' · ')]);
+  bloque('VEO', [una(m.sit), tv && !m.sit.includes(tv) ? tv : '', v.ilegibles ? `${v.ilegibles} símbolo(s) de personas sin contar` : '', v.hay && otraVista().hay ? `(Víctimas marcadas en ${nombreVista(enHoja())})` : '']);
+  bloque('PREVEO', [una(m.pre)]);
+  bloque('HAGO', [m.mis.length ? 'Misión: ' + lineasMision(m).join(' ') : '', ...lineasEjecucion(m), ...lineasSectores(m), m.seg.trim() ? 'Seguridad: ' + una(m.seg) : '']);
+  bloque('PIDO', [una(m.ped)]);
+  return b.join('\n\n');
+}
+
+/* panel */
+let mandoAbierto = false, mandoPlan = null, mandoSec = '';
+const verTodas = { mis: false, eje: false };
+let frec = { mis: [], eje: [] };
+// primero las más usadas en este dispositivo; hasta que haya uso, la primera de cada grupo del manual
+function calcularFrecuentes() {
+  const uso = LS.get('mandoUso', {});
+  for (const k of ['mis', 'eje']) {
+    const u = uso[k] || {}, base = [...LISTAS[k].map(g => g[1][0]), ...LISTAS[k].flatMap(g => g[1].slice(1))];
+    frec[k] = base.map((t, i) => [t, i]).sort((a, b) => (u[b[0]] || 0) - (u[a[0]] || 0) || a[1] - b[1]).slice(0, 6).map(e => e[0]);
+  }
+}
+function anotarUso(k, t) { if (!LISTAS[k].some(g => g[1].includes(t))) return; const u = LS.get('mandoUso', {}); u[k] = u[k] || {}; u[k][t] = (u[k][t] || 0) + 1; LS.set('mandoUso', u); }
+function abrirMando(si) {
+  mandoAbierto = si;
+  $('#mando').classList.toggle('hidden', !si); $('#bMando').classList.toggle('on', si); document.body.classList.toggle('mando', si);
+  if (si) { verTodas.mis = verTodas.eje = false; calcularFrecuentes(); pintarMando(); }
+}
+function pintarMando() {
+  const m = mando(), area = (k, ph, max, filas) => `<textarea data-k="${k}" rows="${filas}" maxlength="${max}" placeholder="${ph}">${esc(m[k])}</textarea>`;
+  const lista = (k, t, ph) => `<section><h3>${t}</h3><div class="ops" id="mOps-${k}"></div><div class="otra"><input type="text" id="mOtra-${k}" maxlength="80" placeholder="${ph}" enterkeyhint="done"><button type="button" class="b3" data-otra="${k}">Añadir</button></div><div class="lista" id="mLin-${k}"></div></section>`;
+  mandoPlan = S.plan.id; mandoSec = null;
+  $('#mando').innerHTML = `<div class="cab"><b>Mando</b><button type="button" class="btn" data-m="cerrar" aria-label="Cerrar">${ico('x')}</button></div><div class="cuerpo">
+    <section id="mVic"></section>
+    <section><h3>Situación<button type="button" class="b3" data-m="rellenar">Rellenar</button></h3><p class="nota aviso hidden" id="mVieja">El recuento de víctimas escrito aquí ya no coincide con el plano. Pulsa «Rellenar» para actualizarlo.</p>${area('sit', 'Qué pasa', 400, 5)}</section>
+    ${lista('mis', 'Misión', 'Otra misión')}
+    ${lista('eje', 'Ejecución', 'Otra tarea')}
+    <section><h3>Seguridad</h3>${area('seg', 'Riesgos y medidas', 300, 2)}</section>
+    <section id="mSec"></section>
+    <section><h3>Para el informe (opcional)</h3><label>Preveo${area('pre', '', 300, 2)}</label><label>Pido${area('ped', '', 300, 2)}</label><button type="button" class="b3" data-m="informe">Leer o copiar el informe</button></section></div>`;
+  pintarLista('mis'); pintarLista('eje'); mandoVivo();
+}
+function pintarLista(k) {
+  const m = mando(), op = t => `<button type="button" class="op ${k === 'mis' && m.mis.includes(t) ? 'on' : ''}" data-op="${k}" data-t="${esc(t)}">${esc(mayus(t))}</button>`;
+  $(`#mOps-${k}`).innerHTML = (verTodas[k] ? LISTAS[k].map(([g, ts]) => `<span class="gr">${g}</span>${ts.map(op).join('')}`).join('') : frec[k].map(op).join('')) + `<button type="button" class="op mas" data-todas="${k}">${verTodas[k] ? 'Ver menos' : 'Ver todas'}</button>`;
+  $(`#mLin-${k}`).innerHTML = m[k].map((l, i) => `<div class="ln">${k === 'mis' ? `<b>${i + 1}</b><span class="t">${esc(mayus(l))}</span>${i ? `<button type="button" class="btn" data-sube="${i}" aria-label="Subir prioridad">${ico('up')}</button>` : ''}` : `<input type="text" data-q="${i}" maxlength="20" placeholder="Quién" aria-label="Quién" value="${esc(l.q)}"><span class="t">${esc(mayus(l.t))}</span>`}<button type="button" class="btn" data-quita="${k}" data-i2="${i}" aria-label="Quitar">${ico('x')}</button></div>`).join('');
+}
+// lo que depende del dibujo: se rehace en cada render() sin tocar los campos en los que se está escribiendo
+function mandoVivo() {
+  if (!mandoAbierto) return;
+  if (mandoPlan !== S.plan.id) return pintarMando();
+  const v = contarVictimas(), otra = otraVista(), fila = (n, c, col) => `<div>${col ? `<i style="background:${col}"></i>` : ''}${n}<b>${c}</b></div>`;
+  $('#mVic').innerHTML = `<h3>Víctimas<span class="total">${v.total}</span></h3>` + (v.total ? `<div class="cuentas"><section>${V_TRI.map(d => fila(d[1], v.tri[d[0]], d[4])).join('')}</section><section>${V_UBI.map(d => fila(d[1], v.ubi[d[0]])).join('')}</section></div>` : '')
+    + (v.duda ? `<p class="nota aviso">Incluye ${v.duda} sin confirmar</p>` : '')
+    + (v.impl ? `<div class="cuentas">${fila('Implicados (aparte)', v.impl)}</div>${v.implDuda ? `<p class="nota aviso">Implicados sin confirmar: ${v.implDuda}</p>` : ''}` : '')
+    + (v.ilegibles ? `<p class="nota aviso">${v.ilegibles} símbolo(s) «Personas» sin contar: su texto no lleva número, triaje y ubicación. Tócalos y pulsa «Texto».</p>` : '')
+    + `<p class="nota">Suma los símbolos «Personas» ${enHoja() ? 'de la hoja en blanco' : 'del mapa'}.${otra.hay ? ` En ${nombreVista(!enHoja())} hay otras ${otra.total} que no se suman aquí.` : ''}</p>`;
+  $('#mVieja').classList.toggle('hidden', !situacionVieja());
+  const ss = sectoresVista(), clave = JSON.stringify(ss.map(f => [f.id, f.nombre, f.medios, f.color]));
+  if (clave === mandoSec) return;
+  mandoSec = clave;
+  const m = mando();
+  $('#mSec').innerHTML = '<h3>Sectores</h3>' + (ss.map(f => { const s = m.sectores[f.id] || {}; return `<div class="sec" style="border-color:${esc(f.color)}"><b>${esc(f.nombre || 'Sector')}</b>${f.medios ? `<p>${esc(f.medios)}</p>` : ''}<div class="grid2"><label>Jefe (indicativo)<input type="text" data-sec="${esc(f.id)}" data-c="jefe" maxlength="20" value="${esc(s.jefe || '')}"></label><label>Canal<input type="text" data-sec="${esc(f.id)}" data-c="canal" maxlength="20" value="${esc(s.canal || '')}"></label></div></div>`; }).join('') || `<p class="nota">No hay sectores dibujados en ${nombreVista(enHoja())}.</p>`);
+}
+function anadirLinea(k, t) {
+  t = t.trim(); if (!t) return;
+  editarMando(m => { if (k === 'eje') m.eje.push({ q: '', t }); else if (!m.mis.includes(t)) m.mis.push(t); });
+  anotarUso(k, t); pintarLista(k);
+}
+function anadirOtra(k) { const i = $(`#mOtra-${k}`); anadirLinea(k, i.value); i.value = ''; }
+$('#bMando').onclick = () => abrirMando(!mandoAbierto);
+$('#mando').oninput = e => {
+  const d = e.target.dataset, val = e.target.value;
+  if (d.k) { editarMando(m => { m[d.k] = val; }); if (d.k === 'sit') $('#mVieja').classList.toggle('hidden', !situacionVieja()); }
+  else if (d.q != null) editarMando(m => { m.eje[+d.q].q = val; });
+  else if (d.sec) editarMando(m => { m.sectores[d.sec] = Object.assign({ jefe: '', canal: '' }, m.sectores[d.sec], { [d.c]: val }); });
+};
+$('#mando').onkeydown = e => { if (e.key === 'Enter' && e.target.id.startsWith('mOtra-')) { e.preventDefault(); anadirOtra(e.target.id.slice(6)); } };
+$('#mando').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.m === 'cerrar') return abrirMando(false);
+  if (d.m === 'rellenar') return rellenarSituacion();
+  if (d.m === 'informe') return verInforme();
+  if (d.todas) { verTodas[d.todas] = !verTodas[d.todas]; return pintarLista(d.todas); }
+  if (d.otra) return anadirOtra(d.otra);
+  if (d.sube) { editarMando(m => { const i = +d.sube; [m.mis[i - 1], m.mis[i]] = [m.mis[i], m.mis[i - 1]]; }); return pintarLista('mis'); }
+  if (d.quita) { editarMando(m => { m[d.quita].splice(+d.i2, 1); }); return pintarLista(d.quita); }
+  if (d.op) {
+    // las que acaban en «…» hay que completarlas: pasan al campo de texto
+    if (d.t.endsWith('…')) { const i = $(`#mOtra-${d.op}`); i.value = d.t.slice(0, -1) + ' '; return i.focus(); }
+    if (d.op === 'mis' && mando().mis.includes(d.t)) { editarMando(m => { m.mis = m.mis.filter(t => t !== d.t); }); return pintarLista('mis'); }
+    anadirLinea(d.op, d.t);
+  }
+};
+function verInforme() {
+  const t = textoInforme();
+  if (!t) return toast('Aún no hay datos para el informe');
+  modal({
+    titulo: 'Informe', cuerpo: `<textarea class="informe" readonly>${esc(t)}</textarea><button type="button" class="b2" id="cpInf">Copiar</button>`,
+    botones: [{ t: 'Cerrar', v: 'ok', cls: 'pri' }],
+    alAbrir: form => { form.querySelector('#cpInf').onclick = async () => { try { await navigator.clipboard.writeText(t); toast('Informe copiado'); } catch (e) { form.querySelector('textarea').select(); toast('Mantén pulsado el texto para copiarlo'); } }; }
+  });
+}
+
+/* franja de la imagen: orden SMES y recuadro de víctimas, por debajo del plano. Devuelve null si no hay nada */
+function franjaMando(W, k) {
+  const m = mando(), v = contarVictimas(), x = mk(1, 1).getContext('2d');
+  const F = (p, t) => `${p} ${t * k}px system-ui,sans-serif`, pad = 14 * k, hueco = 24 * k, LN = 21 * k;
+  const partir = (t, ancho) => {
+    x.font = F(500, 15); const out = [];
+    for (const par of t.split('\n')) {
+      let l = '';
+      for (let p of par.split(/\s+/).filter(Boolean)) {
+        if (l && x.measureText(l + ' ' + p).width > ancho) { out.push(l); l = ''; }
+        while (x.measureText(p).width > ancho && p.length > 1) { let n = p.length; while (n > 1 && x.measureText(p.slice(0, n)).width > ancho) n--; out.push(p.slice(0, n)); p = p.slice(n); }
+        l = l ? l + ' ' + p : p;
+      }
+      if (l) out.push(l);
+    }
+    return out;
+  };
+  const col1 = [['SITUACIÓN', [m.sit.trim()]], ['MISIÓN', lineasMision(m)]], col2 = [['EJECUCIÓN', [...lineasEjecucion(m), ...lineasSectores(m)]], ['SEGURIDAD', [m.seg.trim()]]];
+  const lleno = c => c.map(([t, ls]) => [t, ls.filter(Boolean)]).filter(b => b[1].length);
+  let cols = [lleno(col1), lleno(col2)].filter(c => c.length);
+  if (!cols.length && !v.hay) return null;
+  const ancha = W / k >= 900, vw = v.hay ? (ancha && cols.length ? 330 * k : W - pad * 2) : 0;
+  if (!ancha && cols.length > 1) cols = [cols.flat()];
+  const alLado = ancha && cols.length && vw, util = W - pad * 2 - (alLado ? vw + hueco : 0), cw = cols.length ? (util - hueco * (cols.length - 1)) / cols.length : 0;
+  const bl = cols.map(c => c.map(([t, ls]) => [t, ls.flatMap(l => partir(l, cw))]));
+  const altoCol = c => c.reduce((s, b) => s + 20 * k + b[1].length * LN + 10 * k, 0);
+  const otra = v.hay && otraVista().hay;
+  const pies = [v.duda ? `Incluye ${v.duda} sin confirmar` : '', v.impl ? `Implicados (aparte): ${v.impl}${v.implDuda ? ` · ${v.implDuda} sin confirmar` : ''}` : '', v.ilegibles ? `${v.ilegibles} símbolo(s) sin contar` : '', otra ? `Solo las marcadas en ${nombreVista(enHoja())}` : ''].filter(Boolean);
+  const vh = v.hay ? 40 * k + (v.total ? 5 * LN : 0) + pies.length * 19 * k + 14 * k : 0, tx = cols.length ? Math.max(...bl.map(altoCol)) : 0;
+  const alto = Math.ceil(pad * 2 + (alLado ? Math.max(vh, tx) : vh + (vh && tx ? 12 * k : 0) + tx));
+  const pintar = (g, y0) => {
+    g.save(); g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillStyle = '#0c1117'; g.fillRect(0, y0, W, alto); g.fillStyle = '#d7262b'; g.fillRect(0, y0, W, 3 * k);
+    if (v.hay) {
+      const bx = alLado ? W - pad - vw : pad, by = y0 + pad, ip = 12 * k, sub = (vw - ip * 2 - hueco) / 2;
+      g.fillStyle = '#16202c'; g.strokeStyle = '#3a4c60'; g.lineWidth = k; g.beginPath(); g.roundRect ? g.roundRect(bx, by, vw, vh, 8 * k) : g.rect(bx, by, vw, vh); g.fill(); g.stroke();
+      g.font = F(800, 13); g.fillStyle = '#9cc7ff'; g.fillText('VÍCTIMAS', bx + ip, by + 14 * k);
+      g.font = F(800, 24); g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText(String(v.total), bx + vw - ip, by + 8 * k); g.textAlign = 'left';
+      let y = by + 40 * k;
+      if (v.total) {
+        [[V_TRI, v.tri], [V_UBI, v.ubi]].forEach(([defs, c], j) => defs.forEach((d, i) => {
+          const px = bx + ip + j * (sub + hueco), py = y + i * LN, n = c[d[0]]; let tx0 = px;
+          if (d[4]) { g.beginPath(); g.arc(px + 6 * k, py + 8 * k, 5.5 * k, 0, 7); g.fillStyle = d[4]; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = k; g.stroke(); tx0 += 18 * k; }
+          g.font = F(n ? 700 : 500, 14); g.fillStyle = n ? '#fff' : '#93a4b6'; g.fillText(d[1], tx0, py); g.textAlign = 'right'; g.fillText(String(n), px + sub, py); g.textAlign = 'left';
+        }));
+        y += 5 * LN;
+      }
+      y += 4 * k; g.font = F(600, 13); g.fillStyle = '#ffb74d'; pies.forEach(t => { g.fillText(t, bx + ip, y, vw - ip * 2); y += 19 * k; });
+    }
+    bl.forEach((c, i) => {
+      let y = y0 + pad + (alLado || !vh ? 0 : vh + 12 * k); const px = pad + i * (cw + hueco);
+      c.forEach(([t, ls]) => { g.font = F(800, 13); g.fillStyle = '#9cc7ff'; g.fillText(t, px, y); y += 20 * k; g.font = F(500, 15); g.fillStyle = '#fff'; ls.forEach(l => { g.fillText(l, px, y); y += LN; }); y += 10 * k; });
+    });
+    g.restore();
+  };
+  return { alto, pintar };
+}
+
 /* ---------- compartir PNG ---------- */
 async function lugarAuto() {
   const c = map.getCenter();
@@ -1487,12 +1752,14 @@ async function lugarAuto() {
 }
 const ahoraLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 $('#bShare').onclick = () => {
+  const conOrden = hayOrden(), conMando = conOrden || contarVictimas().hay;
   modal({
     titulo: 'Compartir imagen del plano',
     cuerpo: `<label>Título<input type="text" name="titulo" value="${esc(S.plan.titulo)}"></label>
       <div class="grid2"><label>Lugar<input type="text" name="lugar" id="iLugar" value="${esc(S.plan.lugar)}" placeholder="Buscando…"></label><label>Mando o autor<input type="text" name="autor" value="${esc(S.plan.autor)}"></label></div>
       <div class="grid2"><label>Fecha y hora<input type="datetime-local" name="fh" value="${ahoraLocal()}"></label><label>Situación nº<input type="number" name="sitac" min="1" value="${S.plan.sitac}"></label></div>
       <label class="chk"><input type="checkbox" name="leyenda" checked>Incluir leyenda</label>
+      ${conMando ? `<label class="chk"><input type="checkbox" name="mando" ${conOrden ? 'checked' : ''}>Incluir datos de mando (víctimas y orden)</label>` : ''}${conOrden && situacionVieja() ? '<p class="nota aviso">El texto de «Situación» lleva un recuento de víctimas que ya no coincide con el plano. Actualízalo en «Mando».</p>' : ''}
       <p class="nota">Sale la imagen de lo que ves ahora en pantalla, ${enHoja() ? 'con la cartela y la leyenda. Croquis sin escala.' : 'con la cartela, la escala, el norte y la leyenda.'}</p>`,
     botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Descargar', v: 'desc' }, { t: 'Compartir', v: 'ok', cls: 'pri' }],
     alAbrir: async form => { if (!S.plan.lugar) { const l = await lugarAuto(); if (form.isConnected && !form.lugar.value) form.lugar.value = l; } }
@@ -1503,10 +1770,10 @@ $('#bShare').onclick = () => {
     guardar(); ui();
     toast('Generando imagen…');
     try {
-      const blob = await hacerPNG({ fh: d.fh ? new Date(d.fh) : new Date(), leyenda: !!d.leyenda });
+      const blob = await hacerPNG({ fh: d.fh ? new Date(d.fh) : new Date(), leyenda: !!d.leyenda, mando: !!d.mando });
       const nombre = nombreFichero('png');
       if (r.v === 'desc') { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); toast('Imagen descargada'); }
-      else await entregar(blob, nombre, `${S.plan.titulo} · Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}\n${enlaceMaps(enHoja() && S.plan.vistaMapa ? S.plan.vistaMapa.c : map.getCenter().toArray())}`);
+      else await entregar(blob, nombre, `${S.plan.titulo} · Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}\n${enlaceMaps(enHoja() && S.plan.vistaMapa ? S.plan.vistaMapa.c : map.getCenter().toArray())}${d.mando ? '\n\n' + textoInforme() : ''}`);
     } catch (e) { console.error(e); toast('No se pudo generar la imagen'); }
   });
 };
@@ -1518,7 +1785,9 @@ async function hacerPNG(o) {
   if (!map.loaded()) await new Promise(r => map.once('idle', r));
   await new Promise(r => { map.once('render', r); map.triggerRepaint(); });
   const mc = map.getCanvas(), W = mc.width, H = mc.height, k = W / mc.clientWidth;
-  const c = mk(W, H), x = c.getContext('2d');
+  // los datos de mando van en una franja añadida por debajo: no tapan el plano ni la leyenda
+  const franja = o.mando ? franjaMando(W, k) : null;
+  const c = mk(W, H + (franja ? franja.alto : 0)), x = c.getContext('2d');
   x.drawImage(mc, 0, 0);
   const conViento = V.on && V.datos && V.cv && map.getPitch() <= 10;
   if (conViento) x.drawImage(V.cv, 0, 0, W, H);
@@ -1596,6 +1865,7 @@ async function hacerPNG(o) {
       if (items.length > vis.length) { x.font = F(500, 11); x.fillStyle = '#93a4b6'; x.fillText(`… y ${items.length - vis.length} más`, bx + 12 * k, bty + bh - 12 * k); }
     }
   }
+  if (franja) franja.pintar(x, H);
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/png'));
 }
 

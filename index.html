@@ -72,6 +72,39 @@ body.lapiz #right{display:flex}
 #coordpanel .tit{font-weight:500;font-size:14px;line-height:1.45}
 #coordpanel{top:var(--topH);bottom:auto;max-width:min(760px,calc(100% - 180px))}
 .hidden{display:none!important}
+/* panel «Mando» (derecha): víctimas y orden SMES */
+#mando{background:#0d131b;right:8px;top:var(--topH);bottom:88px;width:min(380px,calc(100% - 16px));display:flex;flex-direction:column;overflow:hidden}
+body.lapiz #mando{right:80px;width:min(380px,calc(100% - 88px))}
+#mando .cab{flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 6px 4px 14px;border-bottom:1px solid var(--line)}
+#mando .cab b{font-size:17px}
+#mando .cuerpo{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:10px 14px 16px;display:flex;flex-direction:column;gap:18px}
+#mando section{display:flex;flex-direction:column;gap:8px}
+#mando h3{margin:0;font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+#mando .total{font-size:26px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#mando .cuentas{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;font-size:14px}
+#mando .cuentas div{display:flex;align-items:center;gap:8px;min-height:24px}
+#mando .cuentas b{margin-left:auto;font-variant-numeric:tabular-nums}
+#mando .cuentas i{width:12px;height:12px;border-radius:50%;border:1px solid #fff;flex:none}
+#mando input,#mando textarea{font:inherit;font-size:16px;color:var(--ink);background:#0f1822;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px;resize:vertical}
+#mando label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+#mando .ops{display:flex;flex-wrap:wrap;gap:6px}
+#mando .op{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:22px;background:var(--panel2);font-size:14px;cursor:pointer;text-align:left}
+#mando .op.on{background:var(--act);border-color:var(--act2);color:#fff}
+#mando .op.mas{border-style:dashed;color:var(--mute)}
+#mando .gr{flex:1 0 100%;font-size:12px;color:var(--mute);margin-top:4px}
+#mando .b3{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#1f2b39;cursor:pointer;flex:none;font-size:14px}
+#mando .otra{display:flex;gap:6px}#mando .otra input{flex:1}
+#mando .ln{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border:1px solid var(--line);border-radius:10px;background:#0f1822}
+#mando .ln .t{flex:1;font-size:15px;overflow-wrap:anywhere}
+#mando .ln input{width:84px;flex:none;padding:8px;background:var(--panel2)}
+#mando .ln .btn{min-width:44px;min-height:44px}
+#mando .sec{border-left:5px solid;padding:2px 0 2px 10px;display:flex;flex-direction:column;gap:6px}
+#mando .sec p{margin:0;font-size:13px;color:var(--mute);white-space:pre-line;overflow-wrap:anywhere}
+.aviso{color:#ffb74d!important}
+.dlg textarea.informe{min-height:min(50vh,340px);line-height:1.45}
+body.mando .float{z-index:7}
+@media (min-width:1200px){body.mando .float{left:calc(50% - 194px);max-width:calc(100% - 560px)}}
+@media (max-height:500px){#mando{bottom:8px;z-index:6}}
 /* popover */
 #pop{position:absolute;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:4px;min-width:180px}
 #pop .it{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;border:0;border-radius:8px;background:transparent;text-align:left;cursor:pointer}
@@ -170,10 +203,12 @@ body.hoja #bBuscar,body.hoja #b3d,body.hoja #bMedir,body.hoja #bGps,body.hoja #b
   <button id="bCapas" class="btn" data-i="layers">Capas</button>
   <button id="bBase" class="btn" data-i="map">Mapa base</button>
   <button id="bViento" class="btn" data-i="wind">Viento</button>
+  <button id="bMando" class="btn" data-i="mando">Mando</button>
   <button id="bInforme" class="btn" data-i="send">Informe</button>
   <button id="bShare" class="btn pri" data-i="share">Compartir</button>
 </footer>
 
+<aside id="mando" class="bar hidden" aria-label="Datos de mando"></aside>
 <div id="selpanel" class="float hidden"></div>
 <div id="drawpanel" class="float hidden"></div>
 <div id="measpanel" class="float hidden"></div>
@@ -183,8 +218,8 @@ body.hoja #bBuscar,body.hoja #b3d,body.hoja #bMedir,body.hoja #bGps,body.hoja #b
 <div id="toast" role="status"></div>
 
 <script src="lib/maplibre-gl.js"></script>
-<script src="catalogos.js?v=0.20"></script>
-<script src="datos/repetidores.js?v=0.20"></script>
-<script src="app.js?v=0.20"></script>
+<script src="catalogos.js?v=0.21"></script>
+<script src="datos/repetidores.js?v=0.21"></script>
+<script src="app.js?v=0.21"></script>
 </body>
 </html>
