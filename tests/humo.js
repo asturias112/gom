@@ -61,6 +61,17 @@ const srv = http.createServer((req, res) => {
     await p.reload(); await lista();
     const n2 = await p.evaluate(() => window.PIZARRA.S.plan.features.filter(f => f.t === 'sym').length);
     ok(n2 === 1, `el símbolo sigue tras recargar (${n2})`);
+    // 3b. Hoja en blanco: dibujo aparte del mapa, que se conserva al volver
+    const cambiar = async txt => { await p.click('#bBase'); await p.click(`#pop .it:has-text("${txt}")`); await p.waitForTimeout(300); };
+    const enMapa = () => p.evaluate(() => { const c = window.PIZARRA.map.getCenter(); return [c.lng.toFixed(5), c.lat.toFixed(5), window.PIZARRA.map.getZoom().toFixed(2)].join(); });
+    const antes = await enMapa();
+    await cambiar('Hoja en blanco');
+    await p.click('#syms .sym'); await p.mouse.click(caja.x + 500, caja.y + 400);
+    await p.waitForTimeout(800); await p.reload(); await lista();
+    const h = await p.evaluate(() => { const S = window.PIZARRA.S; return [S.base, S.plan.features.filter(f => f.hoja).length, S.plan.features.filter(f => !f.hoja).length].join(); });
+    ok(h === 'hoja,1,1', `la hoja en blanco guarda su dibujo aparte y sigue tras recargar (${h})`);
+    await cambiar('Ortofoto con etiquetas');
+    ok(await enMapa() === antes, 'al volver al mapa se recupera la vista anterior');
     // 4. Service worker: precarga completa
     // copias de otra app y de una versión vieja de esta: al activarse solo debe borrar la suya
     await p.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); await caches.open('otra-app-v1'); await caches.open('pizarra-v0.0'); });

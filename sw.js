@@ -1,5 +1,5 @@
 // Visor GOM (SEPA): guarda la aplicación para que abra rápido. Las teselas del mapa siempre van por red.
-const CACHE = 'pizarra-v0.19';
+const CACHE = 'pizarra-v0.20';
 const SEPA = ['autobomba-forestal-pequena', 'camion-apoyo-logistico', 'camion-autobomba-forestal', 'camion-autobomba-urbana', 'camion-doble-eje', 'camion-grua', 'camion-nodriza', 'casco-amarillo', 'casco-azul', 'casco-rojo', 'furgoneta', 'helicoptero-incendios', 'helicoptero-rescate', 'pma', 'todo-terreno-cerrado', 'todo-terreno-con-remolque', 'todo-terreno-lona-escalera', 'vehiculo-unidad-canina'].map(n => `./simbolos/sepa/${n}.png`);
 const APP = ['./', './index.html', './app.js', './catalogos.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './lib/maplibre-gl.js', './lib/maplibre-gl.css', './img/logo-sepa.png', './img/logo-bomberos.png', './datos/repetidores.js', ...SEPA];
 // Con cobertura mala no se espera a la red más de esto: se abre la copia guardada y la red, si llega, la actualiza para la próxima vez.

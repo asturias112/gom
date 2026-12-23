@@ -117,6 +117,8 @@ body.lapiz #right{display:flex}
 .maplibregl-ctrl-attrib{background:rgba(13,19,27,.7)!important;color:#aab}
 .maplibregl-ctrl-attrib a{color:#cde}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}#bottom .btn.grabando svg{animation:none}}
+/* hoja en blanco: fuera lo que depende del terreno */
+body.hoja #bBuscar,body.hoja #b3d,body.hoja #bMedir,body.hoja #bGps,body.hoja #bTrack,body.hoja #bCapas,body.hoja #bViento,body.hoja #right [data-h=zona],body.hoja .maplibregl-ctrl-top-right,body.hoja .maplibregl-ctrl-bottom-left,body.hoja .maplibregl-ctrl-bottom-right{display:none}
 /* pantallas estrechas (tablet, móvil): los símbolos pasan a su propia fila a todo lo ancho; las categorías se desplazan con el dedo */
 @media (max-width:1499px){#cats{flex:1 1 0}#syms{order:9;flex:1 0 100%}#topFold{order:5}}
 /* móvil en horizontal (poca altura): barra superior más compacta para dejar sitio al mapa */
@@ -181,8 +183,8 @@ body.lapiz #right{display:flex}
 <div id="toast" role="status"></div>
 
 <script src="lib/maplibre-gl.js"></script>
-<script src="catalogos.js?v=0.19"></script>
-<script src="datos/repetidores.js?v=0.19"></script>
-<script src="app.js?v=0.19"></script>
+<script src="catalogos.js?v=0.20"></script>
+<script src="datos/repetidores.js?v=0.20"></script>
+<script src="app.js?v=0.20"></script>
 </body>
 </html>

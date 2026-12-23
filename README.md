@@ -6,6 +6,7 @@ Webapp instalable (PWA) para dibujar planos tácticos sencillos sobre ortofoto, 
 
 ## Qué hace
 - Ortofoto PNOA con etiquetas (IGN), mapa topográfico IGN u OpenStreetMap. Relieve 3D.
+- Hoja en blanco cuadriculada (en «Mapa base») para interiores, plantas, túneles y alzados. Funciona sin cobertura. Cada plano guarda por separado lo dibujado en el mapa y en la hoja; la hoja no tiene escala y se comparte como imagen.
 - Tres catálogos de símbolos:
   - **GOM**, según el Curso de Gestión Operativa y Mando (DGPCE · ENPC, 2016), apartado E, págs. 27-45: colores por función, siniestro, peligro, sensibles, recursos, medios, aéreos, logística y zona. Mando, acciones y vías según el Manual de gestión operativa y mando (ENSOSP · APTB · ENPC, 2022), págs. 32-39: puesto de mando, PMA, punto de tránsito, sector funcional, reconocimiento, defensa perimetral, noria y estado de las vías. Personas con número, triaje y ubicación. «Previsto» (Orden Gráfica) en discontinuo, línea defensiva y descargas aéreas.
   - **RD 38/2026**, Anexo IV (BOE núm. 20, 22/01/2026, págs. 10458-10469): escenario, mando, medios terrestres y aéreos (con «Externo») y estilos de línea: perímetros, línea manual y mecanizada, ataque directo, fuego técnico, carreras, eje de propagación, zonas de oportunidad y crítica, descargas, línea eléctrica, infraestructura preventiva, vía, cresta y vaguada.

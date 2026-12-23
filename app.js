@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.19';
+const VERSION = '0.20';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -147,7 +147,7 @@ const findSym = (cat, sid) => {
 const feat = id => S.plan.features.find(f => f.id === id);
 function commit() { S.hist.push(JSON.stringify(S.plan.features)); if (S.hist.length > 150) S.hist.shift(); S.redo = []; }
 function cambiado() { render(); guardar(); ui(); }
-function anadir(f) { f.id = uid(); S.plan.features.push(f); cambiado(); return f; }
+function anadir(f) { f.id = uid(); if (enHoja() && f.modo !== 'trk') f.hoja = 1; S.plan.features.push(f); cambiado(); return f; }
 function deshacer() {
   if (!S.hist.length) return toast('Nada que deshacer');
   S.redo.push(JSON.stringify(S.plan.features)); S.plan.features = JSON.parse(S.hist.pop());
@@ -433,9 +433,15 @@ const BASES = {
   hibrido: { nombre: 'Ortofoto con etiquetas', capas: ['b-pnoa', 'b-etq'] },
   orto: { nombre: 'Ortofoto sin etiquetas', capas: ['b-pnoa'] },
   ign: { nombre: 'Mapa topográfico IGN', capas: ['b-ign'] },
-  osm: { nombre: 'OpenStreetMap', capas: ['b-osm'] }
+  osm: { nombre: 'OpenStreetMap', capas: ['b-osm'] },
+  hoja: { nombre: 'Hoja en blanco (interiores y alzados)', capas: [] }
 };
-if (!BASES[S.base]) S.base = 'hibrido';
+const baseMapa = () => { const b = LS.get('base', 'hibrido'); return BASES[b] && b !== 'hoja' ? b : 'hibrido'; };
+S.base = S.plan.hoja ? 'hoja' : baseMapa();
+// Hoja en blanco: cada plano tiene su dibujo sobre el mapa y su croquis en la hoja (f.hoja). Solo se ve el de la base elegida.
+const enHoja = () => S.base === 'hoja';
+const visibles = () => S.plan.features.filter(f => !!f.hoja === enHoja());
+const supTxt = cs => enHoja() ? '' : ' · ' + fmtA(area(cs));   // en la hoja no hay escala: no se dan medidas
 const vista = S.plan.vista;
 const map = new maplibregl.Map({
   container: 'map',
@@ -477,6 +483,9 @@ map.on('load', () => {
   map.addSource('grid', { type: 'geojson', data: vacio() });
   map.addLayer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#ffffff', 'line-opacity': 0.55, 'line-width': 1 } });
   ['f-zona', 'f-pol', 'f-lin', 'f-pt', 'sel', 'tmp', 'tmp-pt', 'trk', 'gps'].forEach(s => map.addSource(s, { type: 'geojson', data: vacio() }));
+  map.addSource('hoja', { type: 'geojson', data: vacio() });
+  map.addLayer({ id: 'hoja-fondo', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': '#ffffff' } });
+  map.addLayer({ id: 'hoja-lin', type: 'line', source: 'hoja', layout: { visibility: 'none' }, paint: { 'line-color': '#c3d0dd', 'line-width': 1 } });
   map.addLayer({ id: 'zona-fill', type: 'fill', source: 'f-zona', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.2 } });
   map.addLayer({ id: 'zona-line', type: 'line', source: 'f-zona', filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!=', ['get', 'tipo'], 'conf']], paint: { 'line-color': ['get', 'color'], 'line-width': 3.5 } });
   map.addLayer({ id: 'zona-line-d', type: 'line', source: 'f-zona', filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'tipo'], 'conf']], paint: { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-dasharray': [3, 1.5] } });
@@ -519,15 +528,50 @@ map.on('error', e => {
   if (/ign\.es|tile/i.test(u) && !map._avisoTeselas) { map._avisoTeselas = true; toast('Algunas teselas no cargan. Prueba otro mapa base.'); }
 });
 
+const vistaActual = () => ({ c: map.getCenter().toArray(), z: map.getZoom(), b: map.getBearing(), p: map.getPitch() });
+const irVista = v => map.jumpTo({ center: v.c, zoom: v.z, bearing: v.b, pitch: v.p });
+function soltarHoja() { map.setMaxBounds(null); map.setMinZoom(0); map.setMaxZoom(22); }
 function aplicarBase() {
+  const h = enHoja();
   ['b-pnoa', 'b-etq', 'b-ign', 'b-osm'].forEach(l => map.setLayoutProperty(l, 'visibility', BASES[S.base].capas.includes(l) ? 'visible' : 'none'));
+  ['hoja-fondo', 'hoja-lin'].forEach(l => map.setLayoutProperty(l, 'visibility', h ? 'visible' : 'none'));
+  ['trk-halo', 'trk', 'gps-acc', 'gps-dot'].forEach(l => map.setLayoutProperty(l, 'visibility', h ? 'none' : 'visible'));
+  document.body.classList.toggle('hoja', h);
+  [map.dragRotate, map.touchPitch].forEach(m => h ? m.disable() : m.enable());
+  h ? map.touchZoomRotate.disableRotation() : map.touchZoomRotate.enableRotation();
+  if (h) {
+    // la cuadrícula tiene tamaño fijo y la vista no puede salirse de ella, para no perder el croquis
+    const [x, y] = S.plan.cHoja || (S.plan.cHoja = map.getCenter().toArray()), kx = 1 / (111320 * Math.cos(rad(y))), ky = 1 / 110574, M = 500, cs = [];
+    for (let i = -M; i <= M; i += 5) { cs.push([[x + i * kx, y - M * ky], [x + i * kx, y + M * ky]], [[x - M * kx, y + i * ky], [x + M * kx, y + i * ky]]); }
+    poner('hoja', cs.map(l => L(l, {})));
+    map.setMinZoom(17.5); map.setMaxBounds([[x - M * kx, y - M * ky], [x + M * kx, y + M * ky]]);
+  } else soltarHoja();
+}
+function ponerBase(v) {
+  if (v === S.base) return;
+  if (S.dibujo) cancelarDibujo();
+  if (S.medida) { S.medida = null; pintarTemp(); panelMedida(); }
+  seleccionar(null);
+  if (v === 'hoja') {
+    if (V.on) ponerViento(false);
+    if (S.tresD) { S.tresD = false; map.setTerrain(null); }
+    if (S.herr === 'zona') ponerHerr(null);
+    $('#coordpanel').classList.add('hidden');
+    S.plan.vistaMapa = vistaActual(); S.plan.hoja = true; S.base = v; S.hist = []; S.redo = [];
+    irVista(S.plan.vistaHoja || { c: S.plan.vistaMapa.c, z: 19, b: 0, p: 0 });
+    toast('Hoja en blanco: dibuja aquí el edificio o el interior. El plano del mapa se conserva');
+  } else {
+    if (enHoja()) { S.plan.vistaHoja = vistaActual(); S.plan.hoja = false; S.hist = []; S.redo = []; soltarHoja(); if (S.plan.vistaMapa) irVista(S.plan.vistaMapa); }
+    S.base = v; LS.set('base', v);
+  }
+  aplicarBase(); render(); guardar(); ui();
 }
 
 /* ---------- pintar ---------- */
 function render() {
   if (!listo) return;
   const pol = [], lin = [], pt = [], zon = [];
-  for (const f of S.plan.features) {
+  for (const f of visibles()) {
     if (f.t === 'zona') {
       zon.push(G([circulo(f.c, f.r, 96)], { fid: f.id, color: f.color, tipo: f.tipo }));
       zon.push(P(f.c, { fid: f.id, color: f.color }));
@@ -558,7 +602,7 @@ function render() {
       if (E.inicio && f.cs.length > 1) pt.push(P(f.cs[0], { fid: f.id, k: 'arrow', img: imgLinea('bar', f.color, f.og), rot: rumbo(f.cs[0], f.cs[1]) + 90, size: Math.max(0.8, f.w / 4) }));
     } else if (f.t === 'pol') {
       pol.push(G([[...f.cs, f.cs[0]]], { fid: f.id, color: f.color }));
-      const lineas = [`${f.nombre || 'Sector'} · ${fmtA(area(f.cs))}`];
+      const lineas = [`${f.nombre || 'Sector'}${supTxt(f.cs)}`];
       if (f.medios) lineas.push(...f.medios.split('\n').filter(Boolean));
       pt.push(P(centro(f.cs), { fid: f.id, k: 'plab', img: imgEtiqueta(lineas, f.color, false) }));
     }
@@ -605,7 +649,7 @@ function pintarTemp() {
 
 function pintarRejilla() {
   if (!listo) return;
-  if (!S.rejilla) { S.paso = 0; return poner('grid', []); }
+  if (!S.rejilla || enHoja()) { S.paso = 0; return poner('grid', []); }
   const b = map.getBounds();
   const esq = [b.getSouthWest(), b.getNorthEast(), b.getNorthWest(), b.getSouthEast()].map(p => UTM.fwd(p.lng, p.lat));
   const xs = esq.map(e => e[0]), ys = esq.map(e => e[1]);
@@ -727,7 +771,7 @@ function ui() {
   const c = CAT[S.catalogo];
   $('#catBtn').innerHTML = `${esc(c.nombre)}${c.provisional ? '<small>provisional</small>' : ''}`;
   $('#planTit').textContent = S.plan.titulo || 'Plano táctico';
-  $('#planSit').textContent = `Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}`;
+  $('#planSit').textContent = `${enHoja() ? 'Hoja · ' : ''}Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}`;
 }
 
 /* ---------- selección y edición ---------- */
@@ -745,9 +789,9 @@ function panelSel() {
   if (f.t === 'sym') { const d = findSym(f.cat, f.sid); const gr = d.gom || d.rd; h = `<span class="tit">${esc(d.nombre)}</span>${gr && gr.ed ? B('ti', 'text', 'Texto') : ''}${gr ? B('og', 'pencil', 'Previsto', f.og ? 'on' : '') : ''}${d.rd && d.rd.ext ? B('ext', 'zona', 'Externo', f.ext ? 'on' : '') : ''}${B('rotl', 'rotl', '')}${B('rotr', 'rotr', '')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}${B('etq', 'tag', 'Etiqueta')}`; }
   else if (f.t === 'txt') h = `<span class="tit">Texto</span>${B('txt', 'edit', 'Editar')}${B('menos', 'minus', '')}${B('mas', 'plus', '')}`;
   else if (f.t === 'lin' && f.modo === 'trk') h = `<span class="tit">${esc(f.nombre || 'Track')} · ${fmtD(largo(f.cs))}</span>${B('gpx', 'share', 'GPX')}${B('color', 'edit', 'Color')}`;
-  else if (f.t === 'lin') h = `<span class="tit">${esc(ESTILOS[f.estilo] || ESTILOS.normal)}${f.flecha ? ' · flecha' : ''} · ${fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('estilo', 'line', 'Estilo')}${B('og', 'pencil', 'Previsto', f.og ? 'on' : '')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${(EST[f.estilo] || EST.normal).trazo !== 'none' && !(EST[f.estilo] || {}).flecha ? B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '') : ''}`;
+  else if (f.t === 'lin') h = `<span class="tit">${esc(ESTILOS[f.estilo] || ESTILOS.normal)}${f.flecha ? ' · flecha' : ''}${enHoja() ? '' : ' · ' + fmtD(largo(f.cs))}</span>${B('color', 'edit', 'Color')}${B('estilo', 'line', 'Estilo')}${B('og', 'pencil', 'Previsto', f.og ? 'on' : '')}${B('wmenos', 'minus', '')}${B('wmas', 'plus', '')}${(EST[f.estilo] || EST.normal).trazo !== 'none' && !(EST[f.estilo] || {}).flecha ? B('flecha', 'arrow', 'Flecha', f.flecha ? 'on' : '') : ''}`;
   else if (f.t === 'zona') h = `<span class="tit">${esc(TIPOZ[f.tipo] || 'Zona')} · radio ${fmtD(f.r)} · ${fmtA(Math.PI * f.r * f.r)}</span>${B('zona', 'edit', 'Editar zona')}`;
-  else h = `<span class="tit">${esc(f.nombre || 'Sector')} · ${fmtA(area(f.cs))}</span>${B('sector', 'edit', 'Editar sector')}`;
+  else h = `<span class="tit">${esc(f.nombre || 'Sector')}${supTxt(f.cs)}</span>${B('sector', 'edit', 'Editar sector')}`;
   el.innerHTML = h + B('borrar', 'trash', 'Borrar', 'pri') + B('cerrar', 'x', '');
   el.classList.remove('hidden');
 }
@@ -802,7 +846,7 @@ async function dlgPersonas(ti) {
 }
 
 async function dlgSector(f) {
-  const n = S.plan.features.filter(x => x.t === 'pol').length + 1;
+  const n = visibles().filter(x => x.t === 'pol').length + 1;
   const r = await modal({
     titulo: f ? 'Editar sector' : 'Nuevo sector',
     cuerpo: `<label>Nombre<input type="text" name="nombre" value="${esc(f ? f.nombre : 'S' + n)}"></label>
@@ -903,7 +947,7 @@ function panelDibujo() {
   const el = $('#drawpanel'), d = S.dibujo;
   if (!d) { el.classList.add('hidden'); return; }
   const n = d.pts.length;
-  const dato = d.tipo === 'pol' ? (n > 2 ? fmtA(area(d.pts)) : `${n} punto${n === 1 ? '' : 's'}`) : (n > 1 ? fmtD(largo(d.pts)) : `${n} punto${n === 1 ? '' : 's'}`);
+  const dato = enHoja() ? `${n} punto${n === 1 ? '' : 's'}` : d.tipo === 'pol' ? (n > 2 ? fmtA(area(d.pts)) : `${n} punto${n === 1 ? '' : 's'}`) : (n > 1 ? fmtD(largo(d.pts)) : `${n} punto${n === 1 ? '' : 's'}`);
   el.innerHTML = `<span class="tit">${d.tipo === 'pol' ? 'Sector' : 'Línea'}</span><span class="dato">${dato}</span>
     <button class="btn" data-a="quitar">${ico('undo')}Quitar punto</button><button class="btn" data-a="cancelar">${ico('x')}Cancelar</button>
     <button class="btn pri" data-a="fin">${ico('check')}Terminar</button>`;
@@ -1126,6 +1170,7 @@ const textoRelieve = r => !r ? '' : `Altitud ${Math.round(r.z)} m · pendiente $
 
 let coordAct = 0;
 async function verCoordenadas(c) {
+  if (enHoja()) return;
   const el = $('#coordpanel'), yo = ++coordAct;
   const vt = vientoTexto(c);
   let dirAct = null, cat = undefined, rel = undefined;
@@ -1280,7 +1325,7 @@ $('#bBuscar').onclick = () => {
 function irA(c, z, marcar) { map.flyTo({ center: c, zoom: z }); if (marcar) setTimeout(() => verCoordenadas(c), 900); }
 
 /* ---------- capas y mapa base ---------- */
-$('#bBase').onclick = e => popover(e.currentTarget, Object.entries(BASES).map(([k, b]) => `<button class="it ${k === S.base ? 'on' : ''}" data-v="${k}">${esc(b.nombre)}</button>`).join(''), v => { S.base = v; LS.set('base', v); aplicarBase(); });
+$('#bBase').onclick = e => popover(e.currentTarget, Object.entries(BASES).map(([k, b]) => `<button class="it ${k === S.base ? 'on' : ''}" data-v="${k}">${esc(b.nombre)}</button>`).join(''), ponerBase);
 function wmsUrl(w) { return `${w.url}${w.url.includes('?') ? '&' : '?'}SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${encodeURIComponent(w.capa)}&STYLES=&FORMAT=image/png&TRANSPARENT=true&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}`; }
 function anadirWMSCapa(w) {
   if (!listo || map.getSource('wms-' + w.id)) return;
@@ -1353,7 +1398,8 @@ $('#planChip').onclick = () => {
         if (x) {
           const k = x.dataset.x;
           if (k === 'sit') { datos(); guardarYa(); abrirPlan(Object.assign(clone(S.plan), { id: uid(), sitac: S.plan.sitac + 1, creado: Date.now() })); form.cerrar({}); return toast(`Situación ${S.plan.sitac} creada a partir de la anterior`); }
-          if (k === 'nuevo') { datos(); guardarYa(); abrirPlan(planNuevo()); form.cerrar({}); return toast('Plano nuevo'); }
+          if (k === 'nuevo') { datos(); guardarYa(); const vm = enHoja() ? S.plan.vistaMapa : null; abrirPlan(planNuevo({ vista: vm })); form.cerrar({}); return toast('Plano nuevo'); }
+          if ((k === 'geojson' || k === 'kml') && S.plan.features.some(f => f.hoja)) toast('Se exporta el plano del mapa. La hoja en blanco se comparte como imagen');
           if (k === 'geojson') { datos(); return entregar(new Blob([JSON.stringify(aGeoJSON(), null, 1)], { type: 'application/geo+json' }), nombreFichero('geojson')); }
           if (k === 'kml') { datos(); return entregar(new Blob([aKML()], { type: 'application/vnd.google-earth.kml+xml' }), nombreFichero('kml')); }
           if (k === 'imp') return form.querySelector('#fImp').click();
@@ -1375,7 +1421,9 @@ $('#planChip').onclick = () => {
 function guardarYa() { clearTimeout(tGuardar); S.plan.vista = { c: map.getCenter().toArray(), z: map.getZoom(), b: map.getBearing(), p: map.getPitch() }; S.plan.mod = Date.now(); const p = planes(); p[S.plan.id] = S.plan; LS.set('planes', p); }
 function abrirPlan(p) {
   S.plan = p; S.hist = []; S.redo = []; seleccionar(null); cancelarDibujo();
-  if (p.vista) map.jumpTo({ center: p.vista.c, zoom: p.vista.z, bearing: p.vista.b, pitch: p.vista.p });
+  S.base = p.hoja ? 'hoja' : baseMapa(); soltarHoja();
+  if (p.vista) irVista(p.vista);
+  aplicarBase();
   guardarYa(); LS.set('actual', p.id); render(); ui();
 }
 const nombreFichero = ext => `${(S.plan.titulo || 'plano').replace(/[^\wáéíóúñü\- ]/gi, '').trim().replace(/\s+/g, '_')}_sit${S.plan.sitac}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.${ext}`;
@@ -1383,7 +1431,7 @@ function aGeoJSON() {
   const meta = { titulo: S.plan.titulo, lugar: S.plan.lugar, autor: S.plan.autor, sitac: S.plan.sitac };
   return {
     type: 'FeatureCollection', pizarra: { version: 1, plan: meta },
-    features: S.plan.features.map(f => {
+    features: S.plan.features.filter(f => !f.hoja).map(f => {
       const geom = f.t === 'zona' ? { type: 'Polygon', coordinates: [circulo(f.c, f.r, 96)] } : f.t === 'lin' ? { type: 'LineString', coordinates: f.cs } : f.t === 'pol' ? { type: 'Polygon', coordinates: [[...f.cs, f.cs[0]]] } : { type: 'Point', coordinates: f.c };
       const ha = f.t === 'pol' ? +(area(f.cs) / 1e4).toFixed(3) : f.t === 'zona' ? +(Math.PI * f.r * f.r / 1e4).toFixed(3) : null;
       const nombre = f.t === 'zona' ? `${TIPOZ[f.tipo]} ${f.r} m${f.titulo ? ' · ' + f.titulo : ''}` : f.t === 'sym' ? findSym(f.cat, f.sid).nombre : f.t === 'txt' ? f.txt : f.t === 'pol' ? f.nombre : (f.flecha ? 'Flecha' : 'Línea');
@@ -1407,7 +1455,7 @@ const kcol = (hex, al) => { const h = (hex || '#ffffff').slice(1); return al + h
 const xesc = s => String(s ?? '').replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
 function aKML() {
   const cs = a => a.map(c => `${c[0]},${c[1]},0`).join(' ');
-  const pm = S.plan.features.map(f => {
+  const pm = S.plan.features.filter(f => !f.hoja).map(f => {
     if (f.t === 'sym') { const d = findSym(f.cat, f.sid); return `<Placemark><name>${xesc(d.nombre + (f.etq ? ' · ' + f.etq : ''))}</name><description>${xesc(CAT[f.cat] ? CAT[f.cat].largo : f.cat)}</description><Point><coordinates>${cs([f.c])}</coordinates></Point></Placemark>`; }
     if (f.t === 'txt') return `<Placemark><name>${xesc(f.txt)}</name><Point><coordinates>${cs([f.c])}</coordinates></Point></Placemark>`;
     if (f.t === 'zona') return `<Placemark><name>${xesc(TIPOZ[f.tipo] + ' ' + f.r + ' m' + (f.titulo ? ' · ' + f.titulo : ''))}</name><Style><LineStyle><color>${kcol(f.color, 'ff')}</color><width>3</width></LineStyle><PolyStyle><color>${kcol(f.color, '44')}</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${cs(circulo(f.c, f.r, 96))}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
@@ -1445,7 +1493,7 @@ $('#bShare').onclick = () => {
       <div class="grid2"><label>Lugar<input type="text" name="lugar" id="iLugar" value="${esc(S.plan.lugar)}" placeholder="Buscando…"></label><label>Mando o autor<input type="text" name="autor" value="${esc(S.plan.autor)}"></label></div>
       <div class="grid2"><label>Fecha y hora<input type="datetime-local" name="fh" value="${ahoraLocal()}"></label><label>Situación nº<input type="number" name="sitac" min="1" value="${S.plan.sitac}"></label></div>
       <label class="chk"><input type="checkbox" name="leyenda" checked>Incluir leyenda</label>
-      <p class="nota">Sale la imagen de lo que ves ahora en pantalla, con la cartela, la escala, el norte y la leyenda.</p>`,
+      <p class="nota">Sale la imagen de lo que ves ahora en pantalla, ${enHoja() ? 'con la cartela y la leyenda. Croquis sin escala.' : 'con la cartela, la escala, el norte y la leyenda.'}</p>`,
     botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Descargar', v: 'desc' }, { t: 'Compartir', v: 'ok', cls: 'pri' }],
     alAbrir: async form => { if (!S.plan.lugar) { const l = await lugarAuto(); if (form.isConnected && !form.lugar.value) form.lugar.value = l; } }
   }).then(async r => {
@@ -1458,7 +1506,7 @@ $('#bShare').onclick = () => {
       const blob = await hacerPNG({ fh: d.fh ? new Date(d.fh) : new Date(), leyenda: !!d.leyenda });
       const nombre = nombreFichero('png');
       if (r.v === 'desc') { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); toast('Imagen descargada'); }
-      else await entregar(blob, nombre, `${S.plan.titulo} · Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}\n${enlaceMaps(map.getCenter().toArray())}`);
+      else await entregar(blob, nombre, `${S.plan.titulo} · Situación ${S.plan.sitac}${S.plan.lugar ? ' · ' + S.plan.lugar : ''}\n${enlaceMaps(enHoja() && S.plan.vistaMapa ? S.plan.vistaMapa.c : map.getCenter().toArray())}`);
     } catch (e) { console.error(e); toast('No se pudo generar la imagen'); }
   });
 };
@@ -1493,22 +1541,24 @@ async function hacerPNG(o) {
   let yy = pad * 1.8;
   lin.forEach(([f, t], i) => { x.font = f; x.fillStyle = i ? '#dfe6ee' : '#fff'; x.fillText(t, pad * 2.2, yy); yy += i ? 20 * k : 28 * k; });
   // norte
+  if (!enHoja()) {
   const nx = W - 44 * k, ny = 46 * k, nr = 24 * k;
   x.fillStyle = 'rgba(10,14,20,.86)'; x.beginPath(); x.arc(nx, ny, nr, 0, Math.PI * 2); x.fill();
   x.save(); x.translate(nx, ny); x.rotate(-rad(map.getBearing()));
   x.beginPath(); x.moveTo(0, -nr * 0.8); x.lineTo(nr * 0.38, nr * 0.35); x.lineTo(0, nr * 0.15); x.lineTo(-nr * 0.38, nr * 0.35); x.closePath(); x.fillStyle = '#d7262b'; x.fill();
   x.font = F(800, 11); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('N', 0, nr * 0.62);
   x.restore(); x.textAlign = 'left';
+  }
   // pie
   const ctr = map.getCenter().toArray();
-  const usados = [...new Set(S.plan.features.filter(f => f.cat).map(f => f.cat))].map(k2 => CAT[k2] ? CAT[k2].largo + (CAT[k2].provisional ? ' (provisional)' : '') : k2);
-  const pie = [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, conViento ? `viento ${V.datos.dia} ${V.datos.hora} (${V.datos.modelo.split(' (')[0]}, Open-Meteo)` : '', `Visor GOM · SEPA`].filter(Boolean).join('  ·  ');
+  const usados = [...new Set(visibles().filter(f => f.cat).map(f => f.cat))].map(k2 => CAT[k2] ? CAT[k2].largo + (CAT[k2].provisional ? ' (provisional)' : '') : k2);
+  const pie = enHoja() ? `Simbología: ${usados.join(', ') || '—'}  ·  Croquis sin escala  ·  Visor GOM · SEPA` : [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, conViento ? `viento ${V.datos.dia} ${V.datos.hora} (${V.datos.modelo.split(' (')[0]}, Open-Meteo)` : '', `Visor GOM · SEPA`].filter(Boolean).join('  ·  ');
   const ph = 24 * k;
   x.fillStyle = 'rgba(10,14,20,.9)'; x.fillRect(0, H - ph, W, ph);
   x.font = F(500, 11.5); x.fillStyle = '#cfd8e3'; x.textBaseline = 'middle'; x.fillText(pie, pad, H - ph / 2, W - pad * 2);
   // escala
   const by = H - ph - 34 * k;
-  if (map.getPitch() < 5) {
+  if (enHoja()) { /* croquis: sin escala */ } else if (map.getPitch() < 5) {
     const mpp = metrosPx(), m = escalaNice(mpp * 150), px = m / mpp * k;
     caja(pad, by - 6 * k, px + 24 * k + 70 * k, 30 * k);
     const sx = pad + 10 * k, sy = by + 10 * k;
@@ -1521,11 +1571,11 @@ async function hacerPNG(o) {
   // leyenda
   if (o.leyenda) {
     const items = [], vistos = new Set();
-    S.plan.features.forEach(f => {
+    visibles().forEach(f => {
       if (f.t === 'sym') { const key = f.cat + ':' + f.sid + ':' + (f.og ? 1 : 0) + (f.ext ? 1 : 0); if (vistos.has(key)) return; vistos.add(key); const d = findSym(f.cat, f.sid); items.push({ img: IMGC[imgSimbolo(f.cat, d, { og: f.og, ext: f.ext })], t: d.nombre + (f.ext ? ' (externo)' : '') + (f.og ? ' (previsto)' : '') }); }
       if (f.t === 'lin' && f.estilo && f.estilo !== 'normal') { const key = 'e:' + f.estilo + (f.og ? 1 : 0); if (!vistos.has(key)) { vistos.add(key); items.push({ col: f.color, t: (EST[f.estilo] ? EST[f.estilo].n : f.estilo) + (f.og ? ' (previsto)' : '') }); } }
       if (f.t === 'zona') items.push({ col: f.color, t: `${TIPOZ[f.tipo]} ${fmtD(f.r)}${f.titulo ? ' — ' + f.titulo : ''}` });
-      if (f.t === 'pol') items.push({ col: f.color, t: f.nombre + ' · ' + fmtA(area(f.cs)) + (f.medios ? ' — ' + f.medios.split('\n')[0] : '') });
+      if (f.t === 'pol') items.push({ col: f.color, t: f.nombre + supTxt(f.cs) + (f.medios ? ' — ' + f.medios.split('\n')[0] : '') });
     });
     if (items.length) {
       const fil = Math.min(items.length, Math.floor((H - ph - 60 * k - (ch + pad * 2)) / (28 * k)));
@@ -1784,8 +1834,8 @@ function pintarRepetidores() {
 }
 map.on('load', () => {
   map.addSource('rep', { type: 'geojson', data: vacio() });
-  map.addLayer({ id: 'rep-pt', type: 'circle', source: 'rep', paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } }, 'zona-fill');
-  map.addLayer({ id: 'rep-lab', type: 'symbol', source: 'rep', minzoom: 7.5, layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-offset': [0, -4], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, 'zona-fill');
+  map.addLayer({ id: 'rep-pt', type: 'circle', source: 'rep', paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } }, 'hoja-fondo');
+  map.addLayer({ id: 'rep-lab', type: 'symbol', source: 'rep', minzoom: 7.5, layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-offset': [0, -4], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, 'hoja-fondo');
   pintarRepetidores();
 });
 
