@@ -2,7 +2,7 @@
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.18';
+const VERSION = '0.19';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -259,6 +259,10 @@ function lienzoGOM(def, og, ti) {
     });
   };
   const caja_medio = () => { caja(4, 27, 56, 27); fondo(); contorno(3); texto(txt, 32, 40.5, 50, col, 13, false); };
+  // puntos violeta del nivel de mando: 1 dotación, 2 grupo, 3 puesto de mando, 4 PMA
+  const puntos = (n, cx, cy, color) => { for (let i = 0; i < n; i++) { x.beginPath(); x.arc(cx + (i - (n - 1) / 2) * 11, cy, 4, 0, 7); x.strokeStyle = HALO; x.lineWidth = 3; x.stroke(); x.fillStyle = color || col; x.fill(); } };
+  // línea abierta de las acciones y vías: en «Previsto», guiones largos para que se distinga sobre la ortofoto
+  const via = lw => { x.setLineDash([]); x.strokeStyle = HALO; x.lineWidth = lw + 3; x.stroke(); if (og) { x.setLineDash([6, 5]); x.lineCap = 'butt'; } x.strokeStyle = col; x.lineWidth = lw; x.stroke(); x.setLineDash([]); x.lineCap = 'round'; };
   const palo = (px, y0, y1) => { x.beginPath(); x.moveTo(px, y0); x.lineTo(px, y1); contorno(3); };
   switch (g.f) {
     case 'estrella': pathEstrella(x, 32, 35, 28, 11.5, 5); lleno(); texto(txt, 32, 38, 18, '#fff', 10, false); break;
@@ -282,6 +286,28 @@ function lienzoGOM(def, og, ti) {
       x.fillStyle = col; x.globalAlpha = og ? 0.4 : 1; x.fill(); x.globalAlpha = 1; break;
     case 'caja': caja(3, 15, 58, 34); fondo(); x.setLineDash([]); x.strokeStyle = HALO; x.lineWidth = 5.5; x.stroke(); x.setLineDash(og ? [4, 3] : []); x.strokeStyle = '#111'; x.lineWidth = 2.5; x.stroke(); x.setLineDash([]); texto(txt, 32, 32, 52, col, 13, false); break;
     case 'cota': x.beginPath(); x.arc(9, 32, 3.5, 0, 7); x.fillStyle = '#111'; x.strokeStyle = HALO; x.lineWidth = 3; x.stroke(); x.fill(); x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = '800 17px system-ui,sans-serif'; x.lineWidth = 4; x.strokeStyle = HALO; x.strokeText(txt, 16, 33, 46); x.fillStyle = '#111'; x.fillText(txt, 16, 33, 46); break;
+    case 'personas': caja(2, 17, 60, 30, 8); fondo(); contorno(2); texto(txt, 32, 33, 54, col, 21, false); break;
+    case 'pmando': puntos(g.n, 34, 9); palo(8, 18, 60); caja(8, 18, 52, 26); fondo(); contorno(3); texto(txt, 34, 31.5, 46, col, 15, false); break;
+    case 'transito': x.beginPath(); x.moveTo(3, 32); x.lineTo(56, 32); via(3); x.beginPath(); x.moveTo(62, 32); x.lineTo(52, 26); x.lineTo(52, 38); x.closePath(); lleno(); x.beginPath(); x.arc(28, 32, 15, 0, 7); fondo(1); contorno(3); texto(txt, 28, 32.5, 23, col, 13, false); break;
+    case 'secfun': {
+      const vio = GOMC.violeta, rombo = () => { x.beginPath(); x.moveTo(32, 16); x.lineTo(56, 38); x.lineTo(32, 60); x.lineTo(8, 38); x.closePath(); };
+      puntos(Math.min(4, Math.max(1, parseInt(txt, 10) || 2)), 32, 8, vio);
+      rombo(); x.strokeStyle = HALO; x.lineWidth = 5.5; x.stroke(); fondo(1);
+      x.save(); rombo(); x.clip(); x.globalAlpha = og ? 0.35 : 1; x.fillStyle = col; x.fillRect(8, 16, 48, 22); x.fillStyle = vio; x.fillRect(8, 38, 48, 22); x.restore();
+      rombo(); x.setLineDash(og ? [4, 3] : []); x.strokeStyle = vio; x.lineWidth = 2; x.stroke(); x.setLineDash([]); break;
+    }
+    case 'recon': x.beginPath(); x.moveTo(3, 42); x.lineTo(15, 42); x.lineTo(23, 24); x.lineTo(37, 24); x.lineTo(45, 42); x.lineTo(53, 42); via(3.5); x.beginPath(); x.moveTo(62, 42); x.lineTo(50, 35); x.lineTo(50, 49); x.closePath(); lleno(); break;
+    case 'defper':
+      x.beginPath();
+      for (let i = 0; i < 8; i++) { const a0 = Math.PI * i / 4, p = (r, a) => [32 + r * Math.cos(a), 32 + r * Math.sin(a)]; x.moveTo(...p(16, a0 - 0.37)); x.lineTo(...p(30, a0)); x.lineTo(...p(16, a0 + 0.37)); x.closePath(); }
+      lleno(); x.beginPath(); x.arc(32, 32, 15, 0, 7); via(3); break;
+    case 'noria':
+      x.beginPath(); x.moveTo(20, 18); x.lineTo(44, 18); x.arc(44, 32, 14, -Math.PI / 2, Math.PI / 2); x.lineTo(20, 46); x.arc(20, 32, 14, Math.PI / 2, Math.PI * 1.5); via(3.5);
+      x.beginPath(); x.moveTo(39, 18); x.lineTo(28, 11); x.lineTo(28, 25); x.closePath(); x.moveTo(25, 46); x.lineTo(36, 39); x.lineTo(36, 53); x.closePath(); lleno(); break;
+    case 'via-acc': x.beginPath(); x.moveTo(4, 24); x.lineTo(60, 24); via(4); [14, 32, 50].forEach(px => { x.beginPath(); x.arc(px, 40, 6, 0, 7); lleno(); }); break;
+    case 'via-sen': x.beginPath(); x.moveTo(4, 26); x.lineTo(60, 26); via(4); x.beginPath(); x.moveTo(16, 40); x.lineTo(46, 40); x.lineTo(35, 48); via(3); break;
+    case 'via-lim': x.beginPath(); x.moveTo(4, 26); x.lineTo(60, 26); via(4); x.beginPath(); x.moveTo(4, 40); x.lineTo(60, 40); x.strokeStyle = HALO; x.lineWidth = 7; x.stroke(); x.setLineDash([9, 7]); x.lineCap = 'butt'; x.strokeStyle = col; x.lineWidth = 4; x.stroke(); x.setLineDash([]); x.lineCap = 'round'; break;
+    case 'via-cor': x.beginPath(); x.moveTo(4, 32); x.lineTo(60, 32); via(4); x.beginPath(); x.moveTo(20, 18); x.lineTo(44, 46); x.moveTo(44, 18); x.lineTo(20, 46); via(4.5); break;
     case 'vegetal':
       x.beginPath(); x.moveTo(12, 18); x.bezierCurveTo(20, 6, 40, 14, 48, 10); x.bezierCurveTo(60, 8, 60, 30, 54, 36); x.bezierCurveTo(58, 52, 38, 56, 30, 52); x.bezierCurveTo(18, 58, 4, 50, 10, 38); x.bezierCurveTo(2, 30, 6, 22, 12, 18); x.closePath();
       fondo(0.5); contorno(2.5); texto(txt, 32, 34, 30, '#111', 20); break;
@@ -740,7 +766,8 @@ $('#selpanel').onclick = async e => {
   if (a === 'estilo') return popover(b, listaEstilos(f.estilo || 'normal', f.cat || S.catalogo), v => { commit(); f.estilo = v; const pre = EST[v].pre || {}; if (pre.color) f.color = pre.color; if (pre.w) f.w = pre.w; if (v !== 'normal') f.flecha = false; cambiado(); panelSel(); });
   if (a === 'ti') {
     const d = findSym(f.cat, f.sid);
-    const r = await modal({ titulo: 'Texto del símbolo', cuerpo: `<label>Texto dentro del símbolo<input type="text" name="ti" value="${esc(f.ti != null ? f.ti : ((d.gom || d.rd).t || ''))}" maxlength="24"></label><p class="nota">Por ejemplo, el indicativo del medio (BUP, B1 Valdés, FF Zona N) o el número de personas.</p>`, botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }] });
+    if (esPersonas(d)) { const ti = await dlgPersonas(f.ti); if (!ti) return; commit(); f.ti = ti; cambiado(); return panelSel(); }
+    const r = await modal({ titulo: 'Texto del símbolo', cuerpo: `<label>${esc((d.gom && d.gom.lab) || 'Texto dentro del símbolo')}<input type="text" name="ti" value="${esc(f.ti != null ? f.ti : ((d.gom || d.rd).t || ''))}" maxlength="24"></label><p class="nota"${d.gom && d.gom.lab ? ' hidden' : ''}>Por ejemplo, el indicativo del medio (BUP, B1 Valdés, FF Zona N) o el número de personas.</p>`, botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }] });
     if (r.v !== 'ok') return;
     commit(); f.ti = r.data.ti.trim();
   }
@@ -756,6 +783,23 @@ $('#selpanel').onclick = async e => {
   if (a === 'zona') { const d = await dlgZona(f); if (!d) return; commit(); Object.assign(f, d); }
   cambiado(); panelSel();
 };
+
+// Personas (GOM): número + letra de triaje + letra de ubicación + «?» si es dudoso. Ej.: 1RX = 1 rojo atrapado
+const TRIAJE = [['', 'Sin triaje'], ['N', 'Negro'], ['R', 'Rojo'], ['A', 'Amarillo'], ['V', 'Verde']];
+const UBICA = [['', 'Sin indicar'], ['X', 'Atrapados'], ['C', 'Confinados'], ['E', 'Evacuados'], ['D', 'Desaparecidos'], ['I', 'Implicados (no víctimas)']];
+const esPersonas = d => !!(d && d.gom && d.gom.f === 'personas');
+async function dlgPersonas(ti) {
+  const m = String(ti || '').match(/^(\d*) ?([NRAV]?) ?([XCEDI]?)(\??)$/) || [], op = (l, v) => l.map(([k, t]) => `<option value="${k}" ${k === (v || '') ? 'selected' : ''}>${k ? k + ' · ' : ''}${t}</option>`).join('');
+  const r = await modal({
+    titulo: 'Personas',
+    cuerpo: `<label>Número<input type="number" name="n" inputmode="numeric" value="${m[1] || 1}"></label>
+      <div class="grid2"><label>Triaje<select name="tri">${op(TRIAJE, m[2])}</select></label><label>Ubicación<select name="ubi">${op(UBICA, m[3])}</select></label></div>
+      <label class="chk"><input type="checkbox" name="duda" ${m[4] ? 'checked' : ''}>Dato sin confirmar (?)</label>`,
+    botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }]
+  });
+  if (r.v !== 'ok') return null;
+  return [Math.min(999, Math.max(1, parseInt(r.data.n, 10) || 1)), r.data.tri, r.data.ubi].filter(Boolean).join(' ') + (r.data.duda ? '?' : '');
+}
 
 async function dlgSector(f) {
   const n = S.plan.features.filter(x => x.t === 'pol').length + 1;
@@ -913,7 +957,11 @@ map.on('click', async e => {
   const ll = e.lngLat.toArray();
   if (S.medida) { S.medida.pts.push(ll); pintarTemp(); return panelMedida(); }
   if (S.modo === 'lapiz' && S.herr) {
-    if (S.herr === 'sym' && S.simbolo) { commit(); anadir({ t: 'sym', c: ll, cat: S.simbolo.cat, sid: S.simbolo.id, rot: 0, size: 1, etq: '', og: S.og }); return; }
+    if (S.herr === 'sym' && S.simbolo) {
+      const nuevo = { t: 'sym', c: ll, cat: S.simbolo.cat, sid: S.simbolo.id, rot: 0, size: 1, etq: '', og: S.og };
+      if (esPersonas(findSym(nuevo.cat, nuevo.sid))) { const ti = await dlgPersonas(''); if (!ti) return; nuevo.ti = ti; }
+      commit(); anadir(nuevo); return;
+    }
     if (S.herr === 'seg' || S.herr === 'pol') { if (!S.dibujo) S.dibujo = { tipo: S.herr, pts: [] }; S.dibujo.pts.push(ll); pintarTemp(); return panelDibujo(); }
     if (S.herr === 'txt') { const d = await dlgTexto(null); if (d) { commit(); anadir(Object.assign({ t: 'txt', c: ll, size: 1 }, d)); } return; }
     if (S.herr === 'zona') { const d = await dlgZona(null); if (d) { commit(); anadir(Object.assign({ t: 'zona', c: ll }, d)); } return; }

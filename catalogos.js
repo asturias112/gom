@@ -23,7 +23,8 @@ window.CATALOGOS = {
         { id: 'sup-inc', nombre: 'Incendio / explosión (superficie)', gom: { f: 'superficie', c: 'rojo' } },
         { id: 'sup-hum', nombre: 'Siniestro humano (superficie)', gom: { f: 'superficie', c: 'verde' } },
         { id: 'sup-inu', nombre: 'Inundación (superficie)', gom: { f: 'superficie', c: 'azul' } },
-        { id: 'sup-tec', nombre: 'Riesgo tecnológico (superficie)', gom: { f: 'superficie', c: 'naranja' } }
+        { id: 'sup-tec', nombre: 'Riesgo tecnológico (superficie)', gom: { f: 'superficie', c: 'naranja' } },
+        { id: 'personas', nombre: 'Personas / víctimas (nº, triaje y ubicación)', gom: { f: 'personas', c: 'verde', t: '1', ed: true } }
       ]},
       { nombre: 'Peligro', simbolos: [
         { id: 'pel-hum', nombre: 'Fuente de peligro · humano', gom: { f: 'peligro', c: 'verde' } },
@@ -68,6 +69,34 @@ window.CATALOGOS = {
         { id: 's-san', nombre: 'Servicio · sanitarios', gom: { f: 'servicio', c: 'verde', t: 'SANITARIOS', ed: true } },
         { id: 's-cr', nombre: 'Servicio · Cruz Roja', gom: { f: 'servicio', c: 'verde', t: 'CRUZ ROJA', ed: true } },
         { id: 's-pol', nombre: 'Servicio · policía local', gom: { f: 'servicio', c: 'negro', t: 'POLICIA', ed: true } }
+      ]},
+      // Mando, acciones y vías: Manual de gestión operativa y mando (ENSOSP · APTB · ENPC, 2022), págs. 32-39. Personas: código nº + triaje + ubicación.
+      { nombre: 'Mando', simbolos: [
+        { id: 'm-pm', nombre: 'Puesto de mando', gom: { f: 'pmando', c: 'violeta', n: 3, t: 'PM', ed: true } },
+        { id: 'm-pma', nombre: 'Puesto de Mando Avanzado (PMA)', gom: { f: 'pmando', c: 'violeta', n: 4, t: 'PMA', ed: true } },
+        { id: 'm-pt', nombre: 'Punto de tránsito', gom: { f: 'transito', c: 'violeta', t: 'PT', ed: true } },
+        { id: 'sf-hum', nombre: 'Sector funcional · personas', gom: { f: 'secfun', c: 'verde', t: '2', ed: true, lab: 'Nivel de mando: 1 = jefe de dotación · 2 = jefe de grupo · 3 = jefe de puesto de mando' } },
+        { id: 'sf-inc', nombre: 'Sector funcional · incendio', gom: { f: 'secfun', c: 'rojo', t: '2', ed: true, lab: 'Nivel de mando: 1 = jefe de dotación · 2 = jefe de grupo · 3 = jefe de puesto de mando' } },
+        { id: 'sf-tec', nombre: 'Sector funcional · riesgo tecnológico', gom: { f: 'secfun', c: 'naranja', t: '2', ed: true, lab: 'Nivel de mando: 1 = jefe de dotación · 2 = jefe de grupo · 3 = jefe de puesto de mando' } },
+        { id: 'sf-agu', nombre: 'Sector funcional · agua', gom: { f: 'secfun', c: 'azul', t: '2', ed: true, lab: 'Nivel de mando: 1 = jefe de dotación · 2 = jefe de grupo · 3 = jefe de puesto de mando' } }
+      ]},
+      { nombre: 'Acciones', simbolos: [
+        { id: 'rec-hum', nombre: 'Reconocimiento · personas', gom: { f: 'recon', c: 'verde' } },
+        { id: 'rec-inc', nombre: 'Reconocimiento · incendio', gom: { f: 'recon', c: 'rojo' } },
+        { id: 'rec-nbq', nombre: 'Reconocimiento · riesgo tecnológico', gom: { f: 'recon', c: 'naranja' } },
+        { id: 'rec-agu', nombre: 'Reconocimiento · agua', gom: { f: 'recon', c: 'azul' } },
+        { id: 'def-hum', nombre: 'Defensa perimetral · personas', gom: { f: 'defper', c: 'verde' } },
+        { id: 'def-inc', nombre: 'Defensa perimetral · incendio', gom: { f: 'defper', c: 'rojo' } },
+        { id: 'def-nbq', nombre: 'Defensa perimetral · riesgo tecnológico', gom: { f: 'defper', c: 'naranja' } },
+        { id: 'def-agu', nombre: 'Defensa perimetral · agua', gom: { f: 'defper', c: 'azul' } },
+        { id: 'nor-agu', nombre: 'Noria · agua', gom: { f: 'noria', c: 'azul' } },
+        { id: 'nor-hum', nombre: 'Noria · personas / ambulancias', gom: { f: 'noria', c: 'verde' } }
+      ]},
+      { nombre: 'Vías', simbolos: [
+        { id: 'via-acc', nombre: 'Acceso', gom: { f: 'via-acc', c: 'negro' } },
+        { id: 'via-sen', nombre: 'Sentido de circulación', gom: { f: 'via-sen', c: 'negro' } },
+        { id: 'via-lim', nombre: 'Circulación limitada', gom: { f: 'via-lim', c: 'negro' } },
+        { id: 'via-cor', nombre: 'Circulación imposible (vía cortada)', gom: { f: 'via-cor', c: 'negro' } }
       ]},
       { nombre: 'Aéreos y logística', simbolos: [
         { id: 'a-inc', nombre: 'Medio aéreo contra incendios', gom: { f: 'aereo', c: 'rojo' } },
