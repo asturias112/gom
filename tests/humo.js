@@ -62,10 +62,15 @@ const srv = http.createServer((req, res) => {
     const n2 = await p.evaluate(() => window.PIZARRA.S.plan.features.filter(f => f.t === 'sym').length);
     ok(n2 === 1, `el símbolo sigue tras recargar (${n2})`);
     // 4. Service worker: precarga completa
+    // copias de otra app y de una versión vieja de esta: al activarse solo debe borrar la suya
+    await p.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); await caches.open('otra-app-v1'); await caches.open('pizarra-v0.0'); });
+    await p.reload(); await lista();
     await p.evaluate(() => navigator.serviceWorker.register('sw.js'));
     await p.evaluate(() => navigator.serviceWorker.ready);
     await p.waitForTimeout(500);
-    const guardados = await p.evaluate(async () => { const ks = await caches.keys(); const c = await caches.open(ks.find(k => k.startsWith('pizarra-'))); return (await c.keys()).map(r => new URL(r.url).pathname); });
+    const cajas = await p.evaluate(() => caches.keys());
+    ok(cajas.includes('otra-app-v1') && !cajas.includes('pizarra-v0.0'), `al actualizarse borra solo sus copias viejas (${cajas.join(', ')})`);
+    const guardados = await p.evaluate(async () => { const ks = await caches.keys(); const c = await caches.open(ks.find(k => k.startsWith('pizarra-v') && k !== 'pizarra-v0.0')); return (await c.keys()).map(r => new URL(r.url).pathname); });
     const noGuardados = precarga.filter(f => f && !guardados.includes('/' + f));
     ok(!noGuardados.length, `el service worker guarda los ${precarga.length} ficheros de la precarga${noGuardados.length ? ': faltan ' + noGuardados.join(', ') : ''}`);
     await p.reload(); await lista(); // ya controlada por el service worker
