@@ -1,4 +1,4 @@
-// Catálogos de simbología de la Pizarra táctica.
+// Catálogos de simbología de Visor GOM.
 // PROVISIONALES: formas genéricas con siglas mientras llegan los símbolos oficiales
 // (GOM, Anexo IV del RD 38/2026 y los iconos corporativos del SEPA).
 //

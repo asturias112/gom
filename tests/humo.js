@@ -1,4 +1,4 @@
-// Prueba de humo de la pizarra SEPA GOM: node tests/humo.js (desde la raíz o desde tests/)
+// Prueba de humo de Visor GOM: node tests/humo.js (desde la raíz o desde tests/)
 // Comprueba, sin red externa, que la app carga, coloca un símbolo, lo guarda, abre sin conexión
 // y abre con la copia guardada cuando la red tarda. Las teselas y servicios externos se bloquean.
 'use strict';

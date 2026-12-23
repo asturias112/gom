@@ -1,4 +1,4 @@
-# Pizarra táctica SEPA (prototipo v0.1)
+# Visor GOM · SEPA
 
 Webapp instalable (PWA) para dibujar planos tácticos sencillos sobre ortofoto, pensada para mandos y bomberos sin manejo de GIS. Diseñada para tablet en horizontal.
 
@@ -25,7 +25,7 @@ Editar `catalogos.js`. A cada símbolo se le puede añadir `src: 'simbolos/<cata
 `index.html` (interfaz) · `app.js` (lógica) · `catalogos.js` (símbolos) · `sw.js` (instalable) · `lib/` (MapLibre GL JS 4.7.1, licencia BSD-3).
 
 ## Publicar una versión
-Subir a la vez el número en tres sitios: `VERSION` en `app.js`, `CACHE` en `sw.js` (`pizarra-vX`) y los `?v=` de los scripts en `index.html`. La prueba de humo comprueba que coinciden.
+Subir a la vez el número en tres sitios: `VERSION` en `app.js`, `CACHE` en `sw.js` (`pizarra-vX`, nombre interno que no se cambia) y los `?v=` de los scripts en `index.html`. La prueba de humo comprueba que coinciden.
 
 ## Prueba de humo
 `npm install --prefix tests && npx --prefix tests playwright install chromium && node tests/humo.js`

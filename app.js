@@ -1,8 +1,8 @@
-/* Pizarra táctica SEPA · v0.1 (prototipo)
+/* Visor GOM · SEPA
    Todo se guarda en el propio dispositivo (localStorage). No hay servidor ni login. */
 (() => {
 'use strict';
-const VERSION = '0.16';
+const VERSION = '0.17';
 const $ = s => document.querySelector(s);
 const CAT = window.CATALOGOS;
 const DPR = 2;
@@ -1295,7 +1295,7 @@ $('#planChip').onclick = () => {
       <button type="button" class="b2" data-x="geojson">Exportar GeoJSON</button><button type="button" class="b2" data-x="kml">Exportar KML (Google Earth)</button>
       <button type="button" class="b2" data-x="imp">Importar GeoJSON</button></div><input type="file" id="fImp" accept=".geojson,.json,application/json" hidden>
       <div><div class="nota" style="margin-bottom:6px">Planos en este dispositivo</div><div class="lista" id="lPlanes">${filas()}</div></div>
-      <p class="nota">Pizarra táctica v${VERSION} · todo se guarda solo en este dispositivo.</p>`,
+      <p class="nota">Visor GOM v${VERSION} · todo se guarda solo en este dispositivo.</p>`,
     botones: [{ t: 'Cancelar', v: 'cancel' }, { t: 'Guardar', v: 'ok', cls: 'pri' }],
     alAbrir: form => {
       const datos = () => { S.plan.titulo = form.titulo.value.trim() || 'Plano táctico'; S.plan.lugar = form.lugar.value.trim(); S.plan.autor = form.autor.value.trim(); S.plan.sitac = Math.max(1, parseInt(form.sitac.value, 10) || 1); };
@@ -1346,7 +1346,7 @@ function aGeoJSON() {
 function importar(js) {
   if (!js || !Array.isArray(js.features)) throw new Error('no');
   const fs = js.features.map(x => x.properties && x.properties._m).filter(Boolean);
-  if (!fs.length) return toast('Solo se pueden importar planos exportados desde esta pizarra');
+  if (!fs.length) return toast('Solo se pueden importar planos exportados desde Visor GOM');
   const meta = (js.pizarra && js.pizarra.plan) || {};
   guardarYa();
   abrirPlan(planNuevo({ titulo: meta.titulo || 'Plano importado', lugar: meta.lugar || '', autor: meta.autor || '', sitac: meta.sitac || 1, features: fs.map(f => Object.assign(f, { id: uid() })), vista: null }));
@@ -1454,7 +1454,7 @@ async function hacerPNG(o) {
   // pie
   const ctr = map.getCenter().toArray();
   const usados = [...new Set(S.plan.features.filter(f => f.cat).map(f => f.cat))].map(k2 => CAT[k2] ? CAT[k2].largo + (CAT[k2].provisional ? ' (provisional)' : '') : k2);
-  const pie = [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, conViento ? `viento ${V.datos.dia} ${V.datos.hora} (${V.datos.modelo.split(' (')[0]}, Open-Meteo)` : '', `Pizarra táctica SEPA`].filter(Boolean).join('  ·  ');
+  const pie = [`Simbología: ${usados.join(', ') || '—'}`, `ETRS89 / UTM 30N · centro ${fmtUTM(ctr)}`, S.rejilla && S.paso ? `rejilla ${S.paso >= 1000 ? S.paso / 1000 + ' km' : S.paso + ' m'}` : '', `Ortofoto PNOA © IGN`, conViento ? `viento ${V.datos.dia} ${V.datos.hora} (${V.datos.modelo.split(' (')[0]}, Open-Meteo)` : '', `Visor GOM · SEPA`].filter(Boolean).join('  ·  ');
   const ph = 24 * k;
   x.fillStyle = 'rgba(10,14,20,.9)'; x.fillRect(0, H - ph, W, ph);
   x.font = F(500, 11.5); x.fillStyle = '#cfd8e3'; x.textBaseline = 'middle'; x.fillText(pie, pad, H - ph / 2, W - pad * 2);
@@ -1680,7 +1680,7 @@ function empezarTrack(continuar) {
     pintarTrk(); etiquetaTrk();
   }, err => { toast(err.code === 1 ? 'Permiso de ubicación denegado' : 'Sin señal GPS'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
   etiquetaTrk();
-  toast('Grabando track. Deja la pizarra abierta y la pantalla encendida');
+  toast('Grabando track. Deja Visor GOM abierto y la pantalla encendida');
 }
 function pararTrack() {
   navigator.geolocation.clearWatch(T.watch); T.watch = null;
@@ -1696,7 +1696,7 @@ function pararTrack() {
 }
 function aGPX(f) {
   const pts = f.cs.map((c, i) => `<trkpt lat="${c[1]}" lon="${c[0]}">${f.ts && f.ts[i] ? `<time>${new Date(f.ts[i] * 1000).toISOString()}</time>` : ''}</trkpt>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Pizarra táctica SEPA" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${xesc(f.nombre || 'Track')}</name><trkseg>${pts}</trkseg></trk></gpx>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Visor GOM SEPA" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${xesc(f.nombre || 'Track')}</name><trkseg>${pts}</trkseg></trk></gpx>`;
 }
 $('#bTrack').onclick = () => {
   if (T.watch != null) return pararTrack();
